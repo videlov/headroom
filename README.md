@@ -1,25 +1,26 @@
 # Headroom
 
-Your Claude usage in the macOS menu bar: how much of the 5-hour session and the weekly limits you have used, extra usage, and Claude's service status, with alerts before you run out.
+Your Claude usage in the macOS menu bar: how much of the 5-hour session and the weekly limits you have used, whether they last until they reset at your current pace, extra usage, and Claude's service status, with alerts before you run out.
 
 **[Download the latest release](https://github.com/videlov/headroom/releases/latest)** · macOS 13 or later · [MIT license](LICENSE)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshots/popup-dark.png">
-  <img src="screenshots/popup-light.png" width="520" alt="The Headroom popup under its menu bar icon: rings for the 5-hour session at 42 % and the weekly limit at 76 %, the weekly Fable limit at 18 %, €4.64 of €20.00 extra usage, and all Claude services operational">
+  <img src="screenshots/popup-light.png" width="520" alt="The Headroom popup under its menu bar icon: rings for the 5-hour session at 42 %, on track to about 87 % when it resets, and the weekly limit at 76 %, on course to run out on Wednesday; the weekly Fable limit at 18 %, €4.64 of €20.00 extra usage, and all Claude services operational">
 </picture>
 
 ## Features
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshots/menu-bar-dark.png">
-  <img src="screenshots/menu-bar-light.png" width="660" alt="The menu bar icon in five states: the session at 42 % in green; the session at 78 % in yellow; a yellow ring for a weekly limit at 85 %; €4.64 in red while extra usage covers a used-up limit; 11h 20m with a full red ring while the weekly limit is used up">
+  <img src="screenshots/menu-bar-light.png" width="792" alt="The menu bar icon in six states: the session at 42 % in green; the session at 78 % in yellow; the session at 42 % in yellow, on course to run out before it resets; a yellow ring for a weekly limit at 85 %; €4.64 in red while extra usage covers a used-up limit; 11h 20m with a full red ring while the weekly limit is used up">
 </picture>
 
-- **Menu bar icon** with your session usage in percent. The Claude symbol turns yellow at 70 % and red at 90 % of your session limit. From 70 % of a weekly limit, a ring around the symbol shows how full the fullest one is, yellow and then red from 90 %. Gray means the numbers aren't current; `!` means claude.ai no longer accepts your session cookie.
+- **Menu bar icon** with your session usage in percent. The Claude symbol turns yellow at 70 % and red at 90 % of your session limit. From 70 % of a weekly limit, a ring around the symbol shows how full the fullest one is, yellow and then red from 90 %. Both turn yellow earlier when the limit is on course to run out before it resets (see **Pace forecast**). Gray means the numbers aren't current; `!` means claude.ai no longer accepts your session cookie.
 - **When a limit is used up**, the menu bar says what happens now: `€4.64`, this month's extra usage, while extra usage covers you; otherwise the time until the limit resets, such as `11h 20m`, with a full red ring when it's the weekly limit. Hover over the icon to see every limit in words.
 - **Usage at a glance:** the 5-hour session and the weekly limit as rings with their reset times, the Sonnet and Fable limits when your plan has them, extra usage spend, free credits and limit resets. Numbers that aren't current turn gray.
-- **Alerts** when the session passes 25, 50, 75 and 90 %, when the weekly limit passes 90 % and when it's used up, when extra usage starts being charged, and when a Claude service you track has an incident. If macOS has Headroom's notifications turned off, Settings says so and opens System Settings for you.
+- **Pace forecast:** under each ring, whether the limit lasts until it resets if you go on as you have: `~87% at reset` with a green dot, `May run out ~16:25` with a yellow circle, or `Runs out ~16:00` with a yellow dot (a far one names the day, `Runs out Wed`). The ring continues faintly to where the limit would stand at the reset. Headroom compares two speeds with the time left: your average since the limit's window began, and your speed over the last 30 minutes (session) or 24 hours (weekly), from the readings it keeps. When both run out first, the limit turns yellow in the popup and the menu bar, and the tooltip says when. There's no forecast below 10 %, in a session's first 20 minutes or a week's first 12 hours, or while the numbers aren't current.
+- **Alerts** when the session passes 25, 50, 75 and 90 %, when the weekly limit passes 90 % and when it's used up, once per window when the session or the weekly limit is on course to run out before it resets, when extra usage starts being charged, and when a Claude service you track has an incident. If macOS has Headroom's notifications turned off, Settings says so and opens System Settings for you.
 - **Refresh interval** from 1 to 60 minutes (default 1), and a refresh after the Mac wakes up. The refresh button in the popup fetches right away.
 - **⌘U** opens the popup from anywhere. Settings and the session cookie have pages of their own in it: **Open at Login**, System, Dark or Light appearance, the services to track, and **Quit**.
 - **Liquid Glass** buttons on macOS 26 and later.
@@ -46,7 +47,7 @@ When the session ends, for example because you logged out of claude.ai, the menu
 
 ## Privacy
 
-The session cookie is kept in your login keychain and nowhere else: Headroom keeps no cookie store or HTTP cache on disk, and deletes the ones earlier versions left in `~/Library/HTTPStorages` and `~/Library/Caches`. The popup doesn't show the saved cookie, only the last characters of its sessionKey. The settings are in Headroom's preferences. Headroom connects only to:
+The session cookie is kept in your login keychain and nowhere else: Headroom keeps no cookie store or HTTP cache on disk, and deletes the ones earlier versions left in `~/Library/HTTPStorages` and `~/Library/Caches`. The popup doesn't show the saved cookie, only the last characters of its sessionKey. The settings are in Headroom's preferences, and so are the readings for the pace forecast: percentages and times of the last 30 minutes of the session and the last day of the week. Headroom connects only to:
 
 - `claude.ai`, for the same usage data the claude.ai usage page loads;
 - `status.claude.com`, for service incidents;
@@ -70,7 +71,7 @@ scripts/preview.sh             # render every page of the popup into build/previ
 
 `make-signing-cert.sh` creates a self-signed code-signing certificate, `videlov Code Signing`, in your login keychain, and `build.sh` signs with it. With a stable certificate, macOS treats every build as the same app, so Headroom keeps reading the cookie from the Keychain without asking. To use your own name, run `scripts/make-signing-cert.sh "My Code Signing"` and build with `SIGNING_IDENTITY="My Code Signing" scripts/build.sh`; `SIGNING_IDENTITY=-` signs ad hoc.
 
-The code is in [`Sources`](Sources): `UsageStore` and `ClaudeAPI` fetch the usage, `StatusStore` the service status and `UpdateStore` the update feed; `UsageView` and its pages draw the popup, and `MenuBarController` the menu bar item. The self-tests that `scripts/test.sh` runs are in [`Tests`](Tests). `scripts/screenshots.sh` draws the screenshots with [`screenshots/main.swift`](screenshots/main.swift), from the same views filled with sample data; its renderer can't draw Liquid Glass, so they show the buttons as before macOS 26. `scripts/preview.sh` renders every page of the popup with [`screenshots/preview.swift`](screenshots/preview.swift), through the window server, so the glass shows.
+The code is in [`Sources`](Sources): `UsageStore` and `ClaudeAPI` fetch the usage, `Forecast` and `UsageHistory` work out the pace, `StatusStore` the service status and `UpdateStore` the update feed; `UsageView` and its pages draw the popup, and `MenuBarController` the menu bar item. The self-tests that `scripts/test.sh` runs are in [`Tests`](Tests). `scripts/screenshots.sh` draws the screenshots with [`screenshots/main.swift`](screenshots/main.swift), from the same views filled with sample data; its renderer can't draw Liquid Glass, so they show the buttons as before macOS 26. `scripts/preview.sh` renders every page of the popup with [`screenshots/preview.swift`](screenshots/preview.swift), through the window server, so the glass shows.
 
 ## Release a new version
 

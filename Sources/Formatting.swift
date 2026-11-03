@@ -26,6 +26,22 @@ enum Format {
         monthDayFormatter.string(from: date)
     }
 
+    /// When a limit runs out at the current pace, for the popup: "~16:05" within 12 hours,
+    /// the weekday ("Thu") within six days, the date ("21. Oct" in en_DE) after that. Only
+    /// the near one gets a time: a far one shifts with every hour of use or rest.
+    static func runOutShort(_ date: Date, now: Date = Date()) -> String {
+        let ahead = date.timeIntervalSince(now)
+        if ahead < 12 * 3600 { return "~" + shortTime.string(from: date) }
+        return (ahead < 6 * 86_400 ? weekdayShort : dayMonth).string(from: date)
+    }
+
+    /// The same in a sentence: "around 16:05", "on Thursday" or "on 21. Oct".
+    static func runOutLong(_ date: Date, now: Date = Date()) -> String {
+        let ahead = date.timeIntervalSince(now)
+        if ahead < 12 * 3600 { return "around " + shortTime.string(from: date) }
+        return "on " + (ahead < 6 * 86_400 ? weekdayLong : dayMonth).string(from: date)
+    }
+
     /// "2d 5h", "11h 20m" or "45m" until `date`, rounded up to the minute; at least "1m".
     static func countdown(to date: Date, now: Date = Date()) -> String {
         let minutes = max(1, Int((date.timeIntervalSince(now) / 60).rounded(.up)))
@@ -94,6 +110,24 @@ enum Format {
     private static let dayMonthTime: DateFormatter = {
         let formatter = DateFormatter()
         formatter.setLocalizedDateFormatFromTemplate("dMMMjmm")
+        return formatter
+    }()
+
+    private static let weekdayShort: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.setLocalizedDateFormatFromTemplate("EEE")
+        return formatter
+    }()
+
+    private static let weekdayLong: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.setLocalizedDateFormatFromTemplate("EEEE")
+        return formatter
+    }()
+
+    private static let dayMonth: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.setLocalizedDateFormatFromTemplate("dMMM")
         return formatter
     }()
 

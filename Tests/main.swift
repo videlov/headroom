@@ -250,27 +250,27 @@ let now = Date(timeIntervalSince1970: 1_800_000_000)   // 2027-01-15 08:00:00 UT
                           notify: { _, _ in }).savedCookieHint, nil, "cookie hint: no sessionKey")
 
     store.apply(usage: .success(makeSnapshot(session: 6, weekly: 69)), extra: nil, credits: nil, resets: nil, now: now)
-    checkEqual(store.menuBarState(now: now), .current(percent: 6, weekly: nil), "no ring below 70 %")
+    checkEqual(store.menuBarState(now: now), .current(percent: 6, level: .normal, weekly: nil), "no ring below 70 %")
     store.apply(usage: .success(makeSnapshot(session: 6, weekly: 85)), extra: nil, credits: nil, resets: nil, now: now)
-    checkEqual(store.menuBarState(now: now), .current(percent: 6, weekly: 85), "weekly ring from 70 %")
+    checkEqual(store.menuBarState(now: now), .current(percent: 6, level: .normal, weekly: WeeklyRing(percent: 85, level: .high)), "weekly ring from 70 %")
 
     // Stale: the last fetch failed and the data is older than two intervals (1 minute here).
     store.apply(usage: .failure(ClaudeAPI.Failure.network), extra: nil, credits: nil, resets: nil, now: now + 60)
     checkEqual(store.problem, .unreachable, "no connection")
     check(store.problem?.message(dataTime: now).hasPrefix("Can't reach claude.ai. Showing data from ") == true,
           "the problem says which data is on screen")
-    checkEqual(store.menuBarState(now: now + 60), .current(percent: 6, weekly: 85), "not stale yet")
+    checkEqual(store.menuBarState(now: now + 60), .current(percent: 6, level: .normal, weekly: WeeklyRing(percent: 85, level: .high)), "not stale yet")
     checkEqual(store.menuBarState(now: now + 121), .stale(percent: 6), "stale after two intervals")
 
     // The session used up, with and without extra usage.
     let extra = ExtraUsage(isEnabled: true, spentMinor: 464, limitMinor: 1000, currency: "EUR")
     let sessionUsedUp = makeSnapshot(session: 100, weekly: 85, sessionResets: now + 7980)
     store.apply(usage: .success(sessionUsedUp), extra: extra, credits: nil, resets: nil, now: now)
-    checkEqual(store.menuBarState(now: now), .extraUsage(spent: "€4.64", weekly: 85), "extra usage covers the session")
+    checkEqual(store.menuBarState(now: now), .extraUsage(spent: "€4.64", weekly: WeeklyRing(percent: 85, level: .high)), "extra usage covers the session")
     var extraOff = extra
     extraOff.isEnabled = false
     store.apply(usage: .success(sessionUsedUp), extra: extraOff, credits: nil, resets: nil, now: now)
-    checkEqual(store.menuBarState(now: now), .waiting(timeLeft: "2h 13m", weekly: 85), "session used up, waiting")
+    checkEqual(store.menuBarState(now: now), .waiting(timeLeft: "2h 13m", weekly: WeeklyRing(percent: 85, level: .high)), "session used up, waiting")
     let tooltip = store.tooltip(now: now)
     check(tooltip.hasPrefix("Session limit reached: Claude works again in 2h 13m.\nSession (5 hour): 100% used"),
           "tooltip: what happens, then the limits: \(tooltip)")
@@ -279,7 +279,7 @@ let now = Date(timeIntervalSince1970: 1_800_000_000)   // 2027-01-15 08:00:00 UT
     // Both used up: the weekly limit resets last.
     store.apply(usage: .success(makeSnapshot(session: 100, weekly: 100, sessionResets: now + 7980, weeklyResets: now + 40800)),
                 extra: extraOff, credits: nil, resets: nil, now: now)
-    checkEqual(store.menuBarState(now: now), .waiting(timeLeft: "11h 20m", weekly: 100), "weekly used up, waiting")
+    checkEqual(store.menuBarState(now: now), .waiting(timeLeft: "11h 20m", weekly: WeeklyRing(percent: 100, level: .critical)), "weekly used up, waiting")
     check(store.tooltip(now: now).hasPrefix("Session and weekly limits reached: Claude works again in 11h 20m."),
           "tooltip: both limits")
 
@@ -287,15 +287,15 @@ let now = Date(timeIntervalSince1970: 1_800_000_000)   // 2027-01-15 08:00:00 UT
     var sonnet = makeSnapshot(session: 10, weekly: 40)
     sonnet.weeklySonnet = UsageWindow(percent: 100)
     store.apply(usage: .success(sonnet), extra: extraOff, credits: nil, resets: nil, now: now)
-    checkEqual(store.menuBarState(now: now), .current(percent: 10, weekly: 100), "Sonnet used up doesn't block")
+    checkEqual(store.menuBarState(now: now), .current(percent: 10, level: .normal, weekly: WeeklyRing(percent: 100, level: .critical)), "Sonnet used up doesn't block")
 
     store.apply(usage: .failure(ClaudeAPI.Failure.sessionEnded), extra: nil, credits: nil, resets: nil, now: now)
     checkEqual(store.menuBarState(now: now), .cookieRejected, "session ended")
     check(store.tooltip(now: now).hasPrefix("claude.ai no longer accepts your session cookie."), "tooltip: session ended")
 
     let button = NSButton(title: "", target: nil, action: nil)
-    let states: [MenuBarState] = [.noData, .cookieRejected, .stale(percent: 6), .current(percent: 6, weekly: 85),
-                                  .extraUsage(spent: "€4.64", weekly: nil), .waiting(timeLeft: "11h 20m", weekly: 100)]
+    let states: [MenuBarState] = [.noData, .cookieRejected, .stale(percent: 6), .current(percent: 6, level: .normal, weekly: WeeklyRing(percent: 85, level: .high)),
+                                  .extraUsage(spent: "€4.64", weekly: nil), .waiting(timeLeft: "11h 20m", weekly: WeeklyRing(percent: 100, level: .critical))]
     var titles: [String] = []
     var iconWidths: [CGFloat] = []
     for state in states {
@@ -351,11 +351,13 @@ func matches(_ actual: [Double], _ expected: NSColor) -> Bool {
     // The weekly ring at 85 % starts at 12 o'clock and runs clockwise in the weekly level's
     // color, the rest is white at 35 %, and the symbol inside has the session's color.
     let red = MenuBarIcon.color(forPercent: 95), yellow = MenuBarIcon.color(forPercent: 85)
-    let ring = pixels(of: MenuBarIcon.image(color: red, weeklyPercent: 85))
+    let ring = pixels(of: MenuBarIcon.image(color: red, weekly: WeeklyRing(percent: 85, level: .high)))
     check(matches(ring(10.5, 1), yellow), "ring: starts at 12 o'clock")
     check(matches(ring(19, 10), yellow) && matches(ring(1, 10), yellow), "ring: clockwise, past 9 o'clock")
     check(matches(ring(5.5, 2.2), NSColor(white: 1, alpha: 0.35)), "ring: the rest in white at 35 %")
     check(matches(ring(10, 10), red), "ring: the symbol in the session's color")
+    let early = pixels(of: MenuBarIcon.image(color: red, weekly: WeeklyRing(percent: 66, level: .high)))
+    check(matches(early(10.5, 1), yellow), "ring: the level's color, raised to yellow by a forecast at 66 %")
     let plain = pixels(of: MenuBarIcon.image(color: red))
     check(matches(plain(9, 9), red) && plain(0.5, 0.5)[3] == 0, "no ring: just the symbol")
 }
@@ -769,6 +771,181 @@ func claudeAI(_ changes: [String: StubProtocol.Answer] = [:]) -> (URLRequest) ->
     checkEqual(updates.available?.version, "9.0.2", "no connection: the last answer stays")
 }
 
+@MainActor func testForecast() {
+    // The session from the proposal: it began 1h 45m ago (08:15 in Berlin, now 09:00) and
+    // resets in 3h 15m, at 12:15.
+    let sessionResets = now + 195 * 60
+    func session(_ percent: Int, recent: Double?) -> Forecast? {
+        Forecast(UsageWindow(percent: percent, resetsAt: sessionResets), limit: .session, recentSpeed: recent, now: now)
+    }
+    // 42 % in 1h 45m is 24 %/h; at 30 %/h lately, both speeds reach 100 % before the reset.
+    let out = session(42, recent: 30)
+    checkEqual(out?.verdict, .runsOut, "both speeds run out")
+    checkEqual(out?.atReset, 120...139.5, "at the reset: 24 and 30 %/h carried on")
+    checkEqual(out?.shownRunOut, now + 115 * 60, "the faster speed's 1h 56m, on a 5-minute grid")
+    checkEqual(out?.caption(now: now), "Runs out ~10:55", "caption: runs out")
+    checkEqual(out?.sentence("session", now: now),
+               "At this pace the session runs out around 10:55, 1h 20m before it resets.", "tooltip line: runs out")
+
+    let may = session(30, recent: 30)   // 17 %/h since the start lasts, 30 %/h lately doesn't
+    checkEqual(may?.verdict, .mayRunOut, "one speed runs out")
+    checkEqual(may?.caption(now: now), "May run out ~11:20", "caption: may run out")
+    checkEqual(may?.sentence("session", now: now),
+               "At this pace the session may run out around 11:20, 55m before it resets.", "tooltip line: may run out")
+
+    let onTrack = session(30, recent: 12)
+    checkEqual(onTrack?.verdict, .onTrack, "neither speed runs out")
+    checkEqual(onTrack?.atReset.lowerBound, 69, "12 %/h lately: 69 % at the reset")
+    checkEqual(onTrack?.caption(now: now), "~86% at reset", "caption: the higher of the two")
+    checkEqual(onTrack?.sentence("session", now: now), nil, "no tooltip line while on track")
+    checkEqual(onTrack?.runsOutAt, nil, "no run-out time while on track")
+
+    let averageOnly = session(42, recent: nil)
+    checkEqual(averageOnly?.verdict, .runsOut, "without readings the average decides")
+    checkEqual(averageOnly?.caption(now: now), "Runs out ~11:25", "24 %/h: 2h 25m")
+    checkEqual(session(42, recent: -3)?.atReset.lowerBound, 42, "a negative recent speed counts as none")
+
+    checkEqual(session(9, recent: 30), nil, "nothing below 10 %")
+    checkEqual(Forecast(UsageWindow(percent: 100, resetsAt: sessionResets), limit: .session, recentSpeed: 30, now: now),
+               nil, "nothing once used up")
+    checkEqual(Forecast(UsageWindow(percent: 42), limit: .session, recentSpeed: 30, now: now), nil, "nothing without a reset time")
+    checkEqual(Forecast(UsageWindow(percent: 42, resetsAt: now - 60), limit: .session, recentSpeed: 30, now: now),
+               nil, "nothing after the reset")
+    checkEqual(Forecast(UsageWindow(percent: 42, resetsAt: now + 281 * 60), limit: .session, recentSpeed: 30, now: now),
+               nil, "nothing in the session's first 20 minutes")
+    check(Forecast(UsageWindow(percent: 42, resetsAt: now + 280 * 60), limit: .session, recentSpeed: 30, now: now) != nil,
+          "a forecast from minute 20")
+
+    // The week: 102h 5m gone, the reset in 65h 55m, on Monday at 02:55.
+    let weeklyResets = now + 237_300
+    let week = Forecast(UsageWindow(percent: 50, resetsAt: weeklyResets), limit: .weekly, recentSpeed: 0.5, now: now)
+    checkEqual(week?.verdict, .onTrack, "the week lasts")
+    checkEqual(week?.caption(now: now), "~83% at reset", "the week at the reset")
+    let fullWeek = Forecast(UsageWindow(percent: 66, resetsAt: weeklyResets), limit: .weekly, recentSpeed: nil, now: now)
+    checkEqual(fullWeek?.caption(now: now), "Runs out Sun", "a far run-out names the day")
+    checkEqual(fullWeek?.sentence("weekly limit", now: now),
+               "At this pace the weekly limit runs out on Sunday, 13h 20m before it resets.", "tooltip line: the week")
+    checkEqual(Forecast(UsageWindow(percent: 66, resetsAt: now + 7 * 86_400 - 11 * 3600), limit: .weekly,
+                        recentSpeed: nil, now: now), nil, "nothing in the week's first 12 hours")
+
+    checkEqual(Format.runOutShort(now + 11 * 3600, now: now), "~20:00", "run-out within 12 hours: the time")
+    checkEqual(Format.runOutShort(now + 13 * 3600, now: now), "Fri", "later: the weekday")
+    checkEqual(Format.runOutShort(now + 6.5 * 86_400, now: now), "21. Jan", "six days and more: the date")
+    checkEqual(Format.runOutLong(now + 11 * 3600, now: now), "around 20:00", "in a sentence: the time")
+    checkEqual(Format.runOutLong(now + 13 * 3600, now: now), "on Friday", "in a sentence: the weekday")
+    checkEqual(UsageLevel.normal.raised(runsOut: true), .high, "running out raises green to yellow")
+    checkEqual(UsageLevel.critical.raised(runsOut: true), .critical, "red stays red")
+    checkEqual(UsageLevel.normal.raised(runsOut: false), .normal, "on track: the level as it is")
+}
+
+@MainActor func testHistory() {
+    let resets = now + 3 * 3600
+    var series = UsageHistory.Series()
+    func add(_ minutes: Double, _ percent: Int, resets windowResets: Date? = resets) {
+        series.record(UsageWindow(percent: percent, resetsAt: windowResets), at: now + minutes * 60, keep: 30 * 60)
+    }
+    add(0, 10)
+    add(1, 10)
+    add(2, 10)
+    checkEqual(series.readings.map(\.percent), [10, 10], "a flat stretch is two readings")
+    checkEqual(series.readings.last?.time, now + 120, "the second one moves to the last sighting")
+    add(3, 12)
+    add(4, 12)
+    checkEqual(series.readings.map(\.percent), [10, 10, 12, 12], "a change starts a new pair")
+    checkEqual(series.percent(at: now + 150), 11, "straight between two readings")
+    checkEqual(series.speed(over: 30 * 60), nil, "4 minutes of readings say nothing about half an hour")
+    add(20, 15)
+    add(30, 18)
+    checkEqual(series.speed(over: 30 * 60), 16, "from 10 to 18 % in 30 minutes")
+    add(45, 20)
+    checkEqual(series.readings.first?.time, now + 240, "older readings dropped, the one before the cut kept")
+    checkEqual(series.speed(over: 30 * 60), 11.875, "the start of the half hour between two readings")
+    add(44, 21)
+    checkEqual(series.readings.last?.percent, 20, "a reading from before the last one is ignored")
+
+    add(46, 5)
+    checkEqual(series.readings.map(\.percent), [5], "a lower percentage starts over (a usage-limit reset)")
+    add(47, 6, resets: resets + 3600)
+    checkEqual(series.resetsAt, resets + 3600, "another reset time starts over")
+    checkEqual(series.readings.count, 1, "the new window's first reading")
+    add(48, 6, resets: resets + 3600.004)
+    checkEqual(series.readings.count, 2, "a reset time a few milliseconds off is the same window")
+    add(49, 0, resets: nil)
+    checkEqual(series, UsageHistory.Series(), "no reset time: no window")
+
+    // The session and the week from one refresh, saved and read back through the store.
+    var history = UsageHistory()
+    history.record(makeSnapshot(session: 30, weekly: 40, sessionResets: resets, weeklyResets: now + 86_400), at: now)
+    checkEqual(history.series(.session).readings.map(\.percent), [30], "the session's reading")
+    checkEqual(history.series(.weekly).readings.map(\.percent), [40], "the week's reading")
+    let data = try? JSONEncoder().encode(history)
+    checkEqual(data.flatMap { try? JSONDecoder().decode(UsageHistory.self, from: $0) }, history, "it encodes and decodes")
+}
+
+@MainActor func testPace() {
+    let inbox = Inbox()
+    let defaults = freshDefaults()
+    let prefs = Preferences(defaults: defaults)
+    var store = UsageStore(prefs: prefs, defaults: defaults, cookie: "sessionKey=x", notify: inbox.post)
+    let sessionResets = now + 195 * 60, weeklyResets = now + 237_300
+    func refresh(_ minutesAgo: Double, session: Int, weekly: Int = 50, sessionResets: Date = sessionResets) {
+        store.apply(usage: .success(makeSnapshot(session: session, weekly: weekly, sessionResets: sessionResets,
+                                                 weeklyResets: weeklyResets)),
+                    extra: nil, credits: nil, resets: nil, now: now - minutesAgo * 60)
+    }
+
+    // The session began 1h 45m ago; 27 % half an hour ago, 42 % now.
+    refresh(105, session: 0)
+    checkEqual(inbox.take(), [], "nothing to say at the start")
+    refresh(30, session: 27)
+    checkEqual(inbox.take(), ["Claude Usage Alert | You've reached 27% of your 5-hour session limit",
+                              "Session runs out around 11:55 | At this pace the session limit is used up 20m before it resets at 12:15."],
+               "21.6 %/h from 08:15 runs out 20 minutes early")
+    refresh(0, session: 42)
+    checkEqual(inbox.take(), [], "one run-out alert per window")
+    checkEqual(store.forecast(.session, now: now)?.atReset, 120...139.5, "the recent speed from the readings: 30 %/h")
+    checkEqual(store.forecast(.weekly, now: now)?.verdict, .onTrack, "the week lasts")
+    checkEqual(store.menuBarState(now: now), .current(percent: 42, level: .high, weekly: nil),
+               "the symbol turns yellow at 42 % when the session runs out")
+    check(store.tooltip(now: now).hasPrefix("At this pace the session runs out around 10:55, 1h 20m before it resets.\nSession (5 hour): 42% used"),
+          "the tooltip says why: \(store.tooltip(now: now))")
+
+    store = UsageStore(prefs: prefs, defaults: defaults, cookie: "sessionKey=x", notify: inbox.post)   // a restart
+    refresh(0, session: 42)
+    checkEqual(store.forecast(.session, now: now)?.atReset.upperBound, 139.5, "the readings survive a restart")
+    checkEqual(inbox.take(), [], "and so does the alert state")
+
+    store.apply(usage: .failure(ClaudeAPI.Failure.network), extra: nil, credits: nil, resets: nil, now: now + 60)
+    checkEqual(store.forecast(.session, now: now + 121), nil, "no forecast once the numbers are stale")
+
+    // A new session window re-arms the alert; without readings in it, the average decides.
+    refresh(0, session: 40, sessionResets: now + 270 * 60)
+    checkEqual(inbox.take(), ["Session runs out around 09:45 | At this pace the session limit is used up 3h 45m before it resets at 13:30."],
+               "a new window, a new alert")
+
+    // The week: 66 % with 61 % of it gone runs out on Sunday, so the ring shows below 70 %.
+    store.apply(usage: .success(makeSnapshot(session: 5, weekly: 66, weeklyResets: weeklyResets)),
+                extra: nil, credits: nil, resets: nil, now: now)
+    checkEqual(store.menuBarState(now: now), .current(percent: 5, level: .normal, weekly: WeeklyRing(percent: 66, level: .high)),
+               "the weekly ring from the forecast, in yellow")
+    checkEqual(inbox.take(), ["Weekly limit runs out on Sunday | At this pace the weekly limit is used up 13h 20m before it resets on 18 Jan 2027 at 02:55."],
+               "the weekly run-out alert")
+    store.apply(usage: .success(makeSnapshot(session: 5, weekly: 50, weeklyResets: weeklyResets)),
+                extra: nil, credits: nil, resets: nil, now: now)
+    checkEqual(store.menuBarState(now: now), .current(percent: 5, level: .normal, weekly: nil), "on track: no ring below 70 %")
+
+    // Usage notifications off: no alert, and none later for the same window.
+    let quiet = freshDefaults()
+    let quietPrefs = Preferences(defaults: quiet)
+    quietPrefs.usageNotificationsEnabled = false
+    let quietStore = UsageStore(prefs: quietPrefs, defaults: quiet, cookie: "sessionKey=x", notify: inbox.post)
+    let fast = makeSnapshot(session: 42, weekly: 10, sessionResets: sessionResets)
+    quietStore.apply(usage: .success(fast), extra: nil, credits: nil, resets: nil, now: now)
+    quietPrefs.usageNotificationsEnabled = true
+    quietStore.apply(usage: .success(fast), extra: nil, credits: nil, resets: nil, now: now + 60)
+    checkEqual(inbox.take(), [], "no late alert for a window seen with notifications off")
+}
+
 Task { @MainActor in
     _ = NSApplication.shared
     testFormatting()
@@ -778,6 +955,9 @@ Task { @MainActor in
     testMenuBarIcon()
     testTooltip()
     testAlerts()
+    testForecast()
+    testHistory()
+    testPace()
     testFailures()
     testHTTP()
     testStatus()

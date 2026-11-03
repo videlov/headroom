@@ -13,13 +13,13 @@ enum MenuBarIcon {
     /// Drawn on demand so it stays sharp on 1x and Retina screens. A thin outline in the
     /// same color thickens the rays enough to read at 1x.
     ///
-    /// With `weeklyPercent`, a ring around a smaller symbol shows that weekly limit, filled
-    /// clockwise from 12 o'clock and colored by its level, the rest in translucent white.
+    /// With `weekly`, a ring around a smaller symbol shows that weekly limit, filled
+    /// clockwise from 12 o'clock in its level's color, the rest in translucent white.
     /// The symbol inside goes without the outline, which would merge its rays at 14 pt.
-    static func image(color: NSColor, weeklyPercent: Int? = nil) -> NSImage {
-        let side: CGFloat = weeklyPercent == nil ? 18 : 20
+    static func image(color: NSColor, weekly: WeeklyRing? = nil) -> NSImage {
+        let side: CGFloat = weekly == nil ? 18 : 20
         let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { rect in
-            guard let weeklyPercent else {
+            guard let weekly else {
                 drawSymbol(in: rect, color: color, outline: 0.8)
                 return true
             }
@@ -35,9 +35,9 @@ enum MenuBarIcon {
             // The image is flipped: angles grow clockwise and -90° is 12 o'clock.
             let arc = NSBezierPath()
             arc.appendArc(withCenter: center, radius: radius, startAngle: -90,
-                          endAngle: -90 + 360 * min(Double(weeklyPercent) / 100, 1), clockwise: false)
+                          endAngle: -90 + 360 * min(Double(weekly.percent) / 100, 1), clockwise: false)
             arc.lineWidth = stroke
-            Self.color(forPercent: weeklyPercent).setStroke()
+            weekly.level.color.setStroke()
             arc.stroke()
             drawSymbol(in: rect.insetBy(dx: stroke + 1, dy: stroke + 1), color: color, outline: 0)
             return true

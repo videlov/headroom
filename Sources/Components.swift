@@ -13,7 +13,12 @@ extension Color {
     /// Ring and bar color for a usage fraction: the menu bar icon's green, yellow from 70 %,
     /// red from 90 % (UsageLevel).
     static func usage(_ fraction: Double) -> Color {
-        Color(nsColor: UsageLevel(fraction: fraction).color)
+        usage(UsageLevel(fraction: fraction))
+    }
+
+    /// A level's color, as in the menu bar.
+    static func usage(_ level: UsageLevel) -> Color {
+        Color(nsColor: level.color)
     }
 
     /// A card on the popup's background: a light veil in dark, a light shade in light.
@@ -75,16 +80,26 @@ struct Card<Content: View>: View {
     }
 }
 
-/// A usage limit as a ring, filled clockwise from 12 o'clock like the menu bar's ring.
+/// A usage limit as a ring, filled clockwise from 12 o'clock like the menu bar's ring. A
+/// forecast continues it faintly to where the limit would stand at the reset: stronger up to
+/// where both speeds get, fainter up to the faster one.
 struct RingGauge: View {
     let fraction: Double
     let color: Color
+    var forecast: RingForecast?
     var lineWidth: CGFloat = 7
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         ZStack {
             Circle()
                 .stroke(Color.primary.opacity(0.12), lineWidth: lineWidth)
+            if let forecast {
+                let dark = colorScheme == .dark
+                arc(from: fraction, to: forecast.range.lowerBound, forecast.color.opacity(dark ? 0.45 : 0.55))
+                arc(from: max(fraction, forecast.range.lowerBound), to: forecast.range.upperBound,
+                    forecast.color.opacity(dark ? 0.2 : 0.24))
+            }
             Circle()
                 .trim(from: 0, to: max(0, min(1, fraction)))
                 .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
@@ -92,6 +107,22 @@ struct RingGauge: View {
         }
         .padding(lineWidth / 2)
     }
+
+    @ViewBuilder private func arc(from start: Double, to end: Double, _ color: Color) -> some View {
+        let (a, b) = (max(0, min(1, start)), max(0, min(1, end)))
+        if b > a {
+            Circle()
+                .trim(from: a, to: b)
+                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .butt))
+                .rotationEffect(.degrees(-90))
+        }
+    }
+}
+
+/// How far a ring's forecast reaches, as fractions, and its color.
+struct RingForecast {
+    var range: ClosedRange<Double>
+    var color: Color
 }
 
 /// A round icon button in the popup's header: Liquid Glass from macOS 26, a soft circle

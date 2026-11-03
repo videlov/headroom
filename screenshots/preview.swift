@@ -70,7 +70,7 @@ final class Backdrop: NSView {
 }
 
 enum Scenario: String, CaseIterable {
-    case usage, banner, settings, cookie, services, rejected, welcome
+    case usage, pace, banner, settings, cookie, services, rejected, welcome
 }
 
 let statusSummary = json("""
@@ -97,7 +97,7 @@ let feed = json("""
     let now = Date()
     let cookie = scenario == .welcome ? "" : "sessionKey=sk-ant-sid01-sample-cookie-WXYZ"
     let usage = UsageStore(prefs: prefs, defaults: defaults, cookie: cookie, notify: { _, _ in })
-    if scenario != .welcome {
+    if scenario != .welcome, scenario != .pace {   // pace brings its own readings
         var snapshot = UsageSnapshot(
             session: UsageWindow(percent: 42, resetsAt: now.addingTimeInterval(2 * 3600 + 35 * 60)),
             weekly: UsageWindow(percent: 76, resetsAt: now.addingTimeInterval(2 * 86_400 + 18 * 3600)))
@@ -105,6 +105,25 @@ let feed = json("""
         usage.apply(usage: .success(snapshot),
                     extra: ExtraUsage(isEnabled: true, spentMinor: 464, limitMinor: 2000, currency: "EUR"),
                     credits: nil, resets: nil, now: scenario == .rejected ? now.addingTimeInterval(-40 * 60) : now)
+    }
+    if scenario == .pace {
+        // A session that began 1h 45m ago at 30 %/h in the last half hour runs out before its
+        // reset; the week, at 12 % in the last day, lasts. Readings at those times, oldest first.
+        let sessionResets = now.addingTimeInterval(3 * 3600 + 15 * 60)
+        let weeklyResets = now.addingTimeInterval(65 * 3600 + 55 * 60)
+        let readings: [(secondsAgo: TimeInterval, session: Int?, weekly: Int)] = [
+            (86_400, nil, 38), (43_200, nil, 44), (6300, 0, 48), (4800, 7, 49), (3300, 13, 49),
+            (2700, 17, 49), (1800, 27, 50), (900, 34, 50), (0, 42, 50),
+        ]
+        for reading in readings {
+            var snapshot = UsageSnapshot(
+                session: UsageWindow(percent: reading.session ?? 0, resetsAt: reading.session == nil ? nil : sessionResets),
+                weekly: UsageWindow(percent: reading.weekly, resetsAt: weeklyResets))
+            snapshot.weeklyFable = UsageWindow(percent: 18, resetsAt: weeklyResets)
+            usage.apply(usage: .success(snapshot),
+                        extra: ExtraUsage(isEnabled: true, spentMinor: 464, limitMinor: 2000, currency: "EUR"),
+                        credits: nil, resets: nil, now: now.addingTimeInterval(-reading.secondsAgo))
+        }
     }
     if scenario == .rejected {
         usage.apply(usage: .failure(ClaudeAPI.Failure.sessionEnded), extra: nil, credits: nil, resets: nil)
@@ -198,7 +217,7 @@ enum Preview {
             }
         }
         if only.isEmpty {
-            let pages: [(String, String)] = [("Usage", "usage"), ("Update banner", "banner"), ("Session ended", "rejected"),
+            let pages: [(String, String)] = [("Usage", "usage"), ("Pace", "pace"), ("Update banner", "banner"), ("Session ended", "rejected"),
                                              ("First start", "welcome"), ("Settings", "settings"),
                                              ("Session Cookie", "cookie"), ("Tracked Services", "services")]
             write(grid(themes.map { theme in pages.map { ($0.0, shots["\($0.1)-\(theme.name)"]!) } }), "pages.png")

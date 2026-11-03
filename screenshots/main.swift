@@ -289,11 +289,12 @@ func drawMenuBar(_ ctx: CGContext, _ size: CGSize, _ theme: Theme, item: NSBitma
 }
 
 let states: [(MenuBarState, String)] = [
-    (.current(percent: 42, weekly: nil), "Session at 42 %"),
-    (.current(percent: 78, weekly: nil), "Session at 78 %"),
-    (.current(percent: 42, weekly: 85), "Weekly limit at 85 %"),
+    (.current(percent: 42, level: .normal, weekly: nil), "Session at 42 %"),
+    (.current(percent: 78, level: .high, weekly: nil), "Session at 78 %"),
+    (.current(percent: 42, level: .high, weekly: nil), "Session on course to run out early"),
+    (.current(percent: 42, level: .normal, weekly: WeeklyRing(percent: 85, level: .high)), "Weekly limit at 85 %"),
     (.extraUsage(spent: "€4.64", weekly: nil), "Limit used up: extra usage this month"),
-    (.waiting(timeLeft: "11h 20m", weekly: 100), "Weekly limit used up: time until it resets"),
+    (.waiting(timeLeft: "11h 20m", weekly: WeeklyRing(percent: 100, level: .critical)), "Weekly limit used up: time until it resets"),
 ]
 
 @MainActor func menuBarScreenshot(_ theme: Theme) {

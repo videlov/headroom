@@ -26,19 +26,27 @@ extension UsageProblem {
     }
 }
 
-/// What the menu bar item shows. While the numbers are current, the fullest weekly limit from
-/// 70 % shows as a ring around the symbol (`weekly`, its percentage).
+/// The ring around the menu bar symbol: the fullest weekly limit and its level's color.
+struct WeeklyRing: Equatable {
+    var percent: Int
+    var level: UsageLevel
+}
+
+/// What the menu bar item shows. While the numbers are current, the fullest weekly limit shows
+/// as a ring around the symbol from 70 %, or earlier when the weekly limit is on course to run
+/// out before it resets.
 enum MenuBarState: Equatable {
     case noData                       // gray symbol, no number: no cookie yet, or no answer yet
     case cookieRejected               // gray symbol and "!"
     case stale(percent: Int)          // gray symbol and the last known session percentage
-    /// The session percentage, in a symbol colored by the session: "6%".
-    case current(percent: Int, weekly: Int?)
+    /// The session percentage, in a symbol colored by the session's level: "6%". The level is
+    /// at least yellow while the session is on course to run out before it resets.
+    case current(percent: Int, level: UsageLevel, weekly: WeeklyRing?)
     /// A limit is used up and extra usage covers it: red symbol and this month's spend.
-    case extraUsage(spent: String, weekly: Int?)
+    case extraUsage(spent: String, weekly: WeeklyRing?)
     /// A limit is used up and nothing covers it: red symbol and the time until it resets,
     /// "11h 20m"; nil without a reset time. A used-up weekly limit fills the ring in red.
-    case waiting(timeLeft: String?, weekly: Int?)
+    case waiting(timeLeft: String?, weekly: WeeklyRing?)
 }
 
 /// Claude usage for the popup and the menu bar, refreshed from claude.ai.
@@ -86,6 +94,18 @@ final class UsageStore: ObservableObject {
     private var chargeAlerted: Bool {   // extra usage charges, while a limit is used up
         didSet { save(chargeAlerted, was: oldValue, as: DefaultsKey.extraChargeNotified) }
     }
+    /// The run-out alerts: the reset time of the window each went out for, by limit.
+    private var paceAlerted: [String: Date] {
+        didSet { if paceAlerted != oldValue { defaults.set(paceAlerted, forKey: DefaultsKey.paceAlerted) } }
+    }
+    /// Readings for the recent speed in the forecasts.
+    private var history: UsageHistory {
+        didSet {
+            if history != oldValue, let data = try? JSONEncoder().encode(history) {
+                defaults.set(data, forKey: DefaultsKey.usageHistory)
+            }
+        }
+    }
 
     private static let alertThresholds = [25, 50, 75, 90]
     private static let weeklyAlertThresholds = [90, 100]
@@ -103,6 +123,9 @@ final class UsageStore: ObservableObject {
         lastAlertThreshold = defaults.integer(forKey: DefaultsKey.lastNotifiedThreshold)
         lastWeeklyAlertThreshold = defaults.integer(forKey: DefaultsKey.lastNotifiedWeeklyThreshold)
         chargeAlerted = defaults.bool(forKey: DefaultsKey.extraChargeNotified)
+        paceAlerted = defaults.dictionary(forKey: DefaultsKey.paceAlerted) as? [String: Date] ?? [:]
+        history = defaults.data(forKey: DefaultsKey.usageHistory)
+            .flatMap { try? JSONDecoder().decode(UsageHistory.self, from: $0) } ?? UsageHistory()
     }
 
     // MARK: State
@@ -113,13 +136,25 @@ final class UsageStore: ObservableObject {
         return now.timeIntervalSince(lastUpdated) > 2 * 60 * Double(prefs.refreshIntervalMinutes)
     }
 
+    /// Whether the session or the weekly limit lasts until it resets at the pace so far; nil
+    /// while there's nothing to say (see Forecast) or the numbers aren't current.
+    func forecast(_ limit: Forecast.Limit, now: Date = Date()) -> Forecast? {
+        guard let usage, problem != .cookieRejected, !isStale(now: now) else { return nil }
+        return Forecast(limit == .session ? usage.session : usage.weekly, limit: limit,
+                        recentSpeed: history.series(limit).speed(over: limit.recentSpan), now: now)
+    }
+
     func menuBarState(now: Date = Date()) -> MenuBarState {
         if problem == .cookieRejected { return .cookieRejected }
         guard let usage else { return .noData }
         if isStale(now: now) { return .stale(percent: usage.session.percent) }
-        // The ring, from where a limit counts as high.
+        // The ring, from where a limit counts as high, or earlier when the weekly limit is on
+        // course to run out before it resets; then it's at least yellow.
+        let weeklyRunsOut = forecast(.weekly, now: now)?.verdict == .runsOut
         let fullestWeekly = usage.fullestWeeklyPercent
-        let weekly = fullestWeekly >= UsageLevel.highPercent ? fullestWeekly : nil
+        let weekly = fullestWeekly >= UsageLevel.highPercent || weeklyRunsOut
+            ? WeeklyRing(percent: fullestWeekly, level: UsageLevel(percent: fullestWeekly).raised(runsOut: weeklyRunsOut))
+            : nil
         if let blocking = usage.blockingLimit {
             if extra.isAvailable(now: now) {
                 return .extraUsage(spent: Format.shortMoney(extra.spentMinor, currency: currency), weekly: weekly)
@@ -127,7 +162,10 @@ final class UsageStore: ObservableObject {
             let timeLeft = blocking.window.resetsAt.map { Format.countdown(to: $0, now: now) }
             return .waiting(timeLeft: timeLeft, weekly: weekly)
         }
-        return .current(percent: usage.session.percent, weekly: weekly)
+        let sessionRunsOut = forecast(.session, now: now)?.verdict == .runsOut
+        return .current(percent: usage.session.percent,
+                        level: UsageLevel(percent: usage.session.percent).raised(runsOut: sessionRunsOut),
+                        weekly: weekly)
     }
 
     /// The menu bar tooltip: what the menu bar shows, in words, then the limits as in the popup.
@@ -150,6 +188,10 @@ final class UsageStore: ObservableObject {
             } else {
                 lines.append("\(limits) reached.")
             }
+        }
+        // Why the symbol or the ring turned yellow early, or may soon.
+        for (limit, name) in [(Forecast.Limit.session, "session"), (.weekly, "weekly limit")] {
+            if let line = forecast(limit, now: now)?.sentence(name, now: now) { lines.append(line) }
         }
         lines.append(Self.limitLine("Session (5 hour)", usage.session, includeDate: false))
         lines.append(Self.limitLine("Weekly (7 day)", usage.weekly, includeDate: true))
@@ -262,9 +304,11 @@ final class UsageStore: ObservableObject {
             problem = nil
             notice = nil
             backoffMinutes = 0
+            history.record(snapshot, at: now)
             checkAlertThresholds(percent: snapshot.session.percent)
             checkWeeklyAlerts(snapshot.weekly, now: now)
             checkExtraCharges(snapshot, charged: charged)
+            checkPaceAlerts(now: now)
         case .failure(let error):
             fail(error, now: now)
         }
@@ -332,6 +376,8 @@ final class UsageStore: ObservableObject {
         lastAlertThreshold = 0
         lastWeeklyAlertThreshold = 0
         chargeAlerted = false
+        paceAlerted = [:]
+        history = UsageHistory()
     }
 
     // MARK: Alerts
@@ -378,6 +424,25 @@ final class UsageStore: ObservableObject {
             notify("Extra usage is being charged", "\(extraSpend) spent this month.")
         }
         chargeAlerted = true
+    }
+
+    /// One alert when the session or the weekly limit is on course to run out before it
+    /// resets, by both speeds: once per window, so it re-arms when the limit resets.
+    private func checkPaceAlerts(now: Date) {
+        for limit in [Forecast.Limit.session, .weekly] {
+            guard let forecast = forecast(limit, now: now), forecast.verdict == .runsOut,
+                  let runOut = forecast.shownRunOut else { continue }
+            if let alerted = paceAlerted[limit.rawValue], abs(alerted.timeIntervalSince(forecast.resetsAt)) < 60 {
+                continue
+            }
+            paceAlerted[limit.rawValue] = forecast.resetsAt
+            guard prefs.usageNotificationsEnabled else { continue }
+            let session = limit == .session
+            notify("\(session ? "Session" : "Weekly limit") runs out \(Format.runOutLong(runOut, now: now))",
+                   "At this pace the \(session ? "session" : "weekly") limit is used up "
+                   + "\(Format.countdown(to: forecast.resetsAt, now: runOut)) before it resets "
+                   + "\(Format.reset(forecast.resetsAt, includeDate: !session)).")
+        }
     }
 
     /// Writes an alert state only when it changes, not on every refresh.

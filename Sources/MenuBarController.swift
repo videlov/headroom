@@ -80,14 +80,14 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
                 .font: NSFont.menuBarFont(ofSize: 0),
                 .foregroundColor: NSColor.secondaryLabelColor,
             ])
-        case .current(let percent, let weekly):
-            button.image = MenuBarIcon.image(color: MenuBarIcon.color(forPercent: percent), weeklyPercent: weekly)
+        case .current(let percent, let level, let weekly):
+            button.image = MenuBarIcon.image(color: level.color, weekly: weekly)
             button.title = " \(percent)%"
         case .extraUsage(let spent, let weekly):
-            button.image = MenuBarIcon.image(color: MenuBarIcon.color(forPercent: 100), weeklyPercent: weekly)
+            button.image = MenuBarIcon.image(color: UsageLevel.critical.color, weekly: weekly)
             button.title = " \(spent)"
         case .waiting(let timeLeft, let weekly):
-            button.image = MenuBarIcon.image(color: MenuBarIcon.color(forPercent: 100), weeklyPercent: weekly)
+            button.image = MenuBarIcon.image(color: UsageLevel.critical.color, weekly: weekly)
             button.title = " " + (timeLeft ?? "100%")
         }
     }
