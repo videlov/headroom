@@ -107,13 +107,13 @@ let feed = json("""
                     credits: nil, resets: nil, now: scenario == .rejected ? now.addingTimeInterval(-40 * 60) : now)
     }
     if scenario == .pace {
-        // A session that began 1h 45m ago at 30 %/h in the last half hour runs out before its
-        // reset; the week, at 12 % in the last day, lasts. Readings at those times, oldest first.
+        // A session that began 1h 45m ago runs out before its reset, at a fading average of about
+        // 22 %/h; the week, at 12 % in the last day, lasts. Readings at those times, oldest first.
         let sessionResets = now.addingTimeInterval(3 * 3600 + 15 * 60)
         let weeklyResets = now.addingTimeInterval(65 * 3600 + 55 * 60)
         let readings: [(secondsAgo: TimeInterval, session: Int?, weekly: Int)] = [
             (86_400, nil, 38), (43_200, nil, 44), (6300, 0, 48), (4800, 7, 49), (3300, 13, 49),
-            (2700, 17, 49), (1800, 27, 50), (900, 34, 50), (0, 42, 50),
+            (2700, 17, 49), (1800, 27, 50), (900, 38, 50), (0, 50, 50),
         ]
         for reading in readings {
             var snapshot = UsageSnapshot(

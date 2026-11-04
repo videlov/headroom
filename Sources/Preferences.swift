@@ -12,7 +12,8 @@ enum DefaultsKey {
     static let lastNotifiedWeeklyThreshold = "last_notified_weekly_threshold"
     static let extraChargeNotified = "extra_charge_notified"
     static let paceAlerted = "pace_alerted_resets_at"
-    static let usageHistory = "usage_history"
+    static let usagePace = "usage_pace"
+    static let oldUsageHistory = "usage_history"   // 3.1.0's readings, deleted at launch
     static let trackedComponents = "tracked_component_ids"
     static let lastEffectiveIndicator = "last_effective_indicator"
     static let updateSeenVersion = "update_seen_version"

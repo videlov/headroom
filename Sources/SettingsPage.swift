@@ -58,7 +58,7 @@ struct SettingsPage: View {
                     RowDivider()
                 }
                 SettingsRow(title: "Usage Alerts",
-                            detail: "The session at 25, 50, 75 and 90 %, the weekly limit at 90 and 100 %, a limit on course to run out before it resets, extra usage charges and an ended session") {
+                            detail: "The session at 25, 50, 75 and 90 %, the weekly limit at 90 and 100 %, a limit about to run out before it resets, extra usage charges and an ended session") {
                     toggle($prefs.usageNotificationsEnabled)
                 }
                 RowDivider()

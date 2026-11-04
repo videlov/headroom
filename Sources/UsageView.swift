@@ -363,7 +363,8 @@ private struct GaugeTile: View {
         let now = fixedNow ?? Date()
         VStack(spacing: 8) {
             ZStack {
-                RingGauge(fraction: window.fraction, color: stale ? .gray : .usage(level), forecast: ringForecast)
+                RingGauge(fraction: window.fraction, color: stale ? .gray : .usage(level),
+                          forecast: stale ? nil : forecast.map { $0.atReset / 100 })
                 Text("\(window.percent)%")
                     .font(.system(size: 17, weight: .semibold, design: .rounded).monospacedDigit())
             }
@@ -388,24 +389,15 @@ private struct GaugeTile: View {
         .help(help)
     }
 
-    /// Yellow from 70 %, or earlier when both speeds say the limit runs out before the reset;
+    /// Yellow from 70 %, or earlier when the forecast says the limit runs out before the reset;
     /// the menu bar follows the same rule.
     private var level: UsageLevel {
-        UsageLevel(percent: window.percent).raised(runsOut: forecast?.verdict == .runsOut)
-    }
-
-    /// The faint arc: in the level's color while on track, at least yellow once a speed runs out.
-    private var ringForecast: RingForecast? {
-        guard let forecast, !stale else { return nil }
-        let color = UsageLevel(percent: window.percent).raised(runsOut: forecast.verdict != .onTrack)
-        return RingForecast(range: forecast.atReset.lowerBound / 100...forecast.atReset.upperBound / 100,
-                            color: .usage(color))
+        UsageLevel(percent: window.percent).raised(runsOut: forecast?.runsOut == true)
     }
 }
 
-/// Under a ring: "Runs out ~16:00" with a yellow dot, "May run out ~16:25" with a yellow
-/// circle, or "~83% at reset" with a green dot. Without a forecast, a blank line keeps the
-/// tiles the same height.
+/// Under a ring: "Runs out ~16:00" with a yellow dot or "~83% at reset" with a green dot.
+/// Without a forecast, a blank line keeps the tiles the same height.
 private struct ForecastLine: View {
     let forecast: Forecast?
     let now: Date
@@ -413,7 +405,8 @@ private struct ForecastLine: View {
     var body: some View {
         HStack(spacing: 5) {
             if let forecast {
-                dot(forecast.verdict)
+                Circle()
+                    .fill(Color.usage(forecast.runsOut ? UsageLevel.high : UsageLevel.normal))
                     .frame(width: 7, height: 7)
                 Text(forecast.caption(now: now))
             } else {
@@ -423,15 +416,6 @@ private struct ForecastLine: View {
         .font(.system(size: 11, weight: .medium))
         .lineLimit(1)
         .padding(.top, 2)
-    }
-
-    @ViewBuilder private func dot(_ verdict: Forecast.Verdict) -> some View {
-        let yellow = Color.usage(UsageLevel.high)
-        switch verdict {
-        case .runsOut: Circle().fill(yellow)
-        case .mayRunOut: Circle().strokeBorder(yellow, lineWidth: 1.5)
-        case .onTrack: Circle().fill(Color.usage(UsageLevel.normal))
-        }
     }
 }
 

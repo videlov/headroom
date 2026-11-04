@@ -98,11 +98,11 @@ final class UsageStore: ObservableObject {
     private var paceAlerted: [String: Date] {
         didSet { if paceAlerted != oldValue { defaults.set(paceAlerted, forKey: DefaultsKey.paceAlerted) } }
     }
-    /// Readings for the recent speed in the forecasts.
-    private var history: UsageHistory {
+    /// The speed in the forecasts.
+    private var pace: UsagePace {
         didSet {
-            if history != oldValue, let data = try? JSONEncoder().encode(history) {
-                defaults.set(data, forKey: DefaultsKey.usageHistory)
+            if pace != oldValue, let data = try? JSONEncoder().encode(pace) {
+                defaults.set(data, forKey: DefaultsKey.usagePace)
             }
         }
     }
@@ -124,8 +124,9 @@ final class UsageStore: ObservableObject {
         lastWeeklyAlertThreshold = defaults.integer(forKey: DefaultsKey.lastNotifiedWeeklyThreshold)
         chargeAlerted = defaults.bool(forKey: DefaultsKey.extraChargeNotified)
         paceAlerted = defaults.dictionary(forKey: DefaultsKey.paceAlerted) as? [String: Date] ?? [:]
-        history = defaults.data(forKey: DefaultsKey.usageHistory)
-            .flatMap { try? JSONDecoder().decode(UsageHistory.self, from: $0) } ?? UsageHistory()
+        pace = defaults.data(forKey: DefaultsKey.usagePace)
+            .flatMap { try? JSONDecoder().decode(UsagePace.self, from: $0) } ?? UsagePace()
+        defaults.removeObject(forKey: DefaultsKey.oldUsageHistory)
     }
 
     // MARK: State
@@ -141,7 +142,7 @@ final class UsageStore: ObservableObject {
     func forecast(_ limit: Forecast.Limit, now: Date = Date()) -> Forecast? {
         guard let usage, problem != .cookieRejected, !isStale(now: now) else { return nil }
         return Forecast(limit == .session ? usage.session : usage.weekly, limit: limit,
-                        recentSpeed: history.series(limit).speed(over: limit.recentSpan), now: now)
+                        speed: pace.series(limit).speed, now: now)
     }
 
     func menuBarState(now: Date = Date()) -> MenuBarState {
@@ -150,7 +151,7 @@ final class UsageStore: ObservableObject {
         if isStale(now: now) { return .stale(percent: usage.session.percent) }
         // The ring, from where a limit counts as high, or earlier when the weekly limit is on
         // course to run out before it resets; then it's at least yellow.
-        let weeklyRunsOut = forecast(.weekly, now: now)?.verdict == .runsOut
+        let weeklyRunsOut = forecast(.weekly, now: now)?.runsOut == true
         let fullestWeekly = usage.fullestWeeklyPercent
         let weekly = fullestWeekly >= UsageLevel.highPercent || weeklyRunsOut
             ? WeeklyRing(percent: fullestWeekly, level: UsageLevel(percent: fullestWeekly).raised(runsOut: weeklyRunsOut))
@@ -162,7 +163,7 @@ final class UsageStore: ObservableObject {
             let timeLeft = blocking.window.resetsAt.map { Format.countdown(to: $0, now: now) }
             return .waiting(timeLeft: timeLeft, weekly: weekly)
         }
-        let sessionRunsOut = forecast(.session, now: now)?.verdict == .runsOut
+        let sessionRunsOut = forecast(.session, now: now)?.runsOut == true
         return .current(percent: usage.session.percent,
                         level: UsageLevel(percent: usage.session.percent).raised(runsOut: sessionRunsOut),
                         weekly: weekly)
@@ -189,7 +190,7 @@ final class UsageStore: ObservableObject {
                 lines.append("\(limits) reached.")
             }
         }
-        // Why the symbol or the ring turned yellow early, or may soon.
+        // Why the symbol or the ring turned yellow early.
         for (limit, name) in [(Forecast.Limit.session, "session"), (.weekly, "weekly limit")] {
             if let line = forecast(limit, now: now)?.sentence(name, now: now) { lines.append(line) }
         }
@@ -304,7 +305,7 @@ final class UsageStore: ObservableObject {
             problem = nil
             notice = nil
             backoffMinutes = 0
-            history.record(snapshot, at: now)
+            pace.record(snapshot, at: now)
             checkAlertThresholds(percent: snapshot.session.percent)
             checkWeeklyAlerts(snapshot.weekly, now: now)
             checkExtraCharges(snapshot, charged: charged)
@@ -377,7 +378,7 @@ final class UsageStore: ObservableObject {
         lastWeeklyAlertThreshold = 0
         chargeAlerted = false
         paceAlerted = [:]
-        history = UsageHistory()
+        pace = UsagePace()
     }
 
     // MARK: Alerts
@@ -427,10 +428,11 @@ final class UsageStore: ObservableObject {
     }
 
     /// One alert when the session or the weekly limit is on course to run out before it
-    /// resets, by both speeds: once per window, so it re-arms when the limit resets.
+    /// resets and the run-out is close: once per window, so it re-arms when the limit resets.
     private func checkPaceAlerts(now: Date) {
         for limit in [Forecast.Limit.session, .weekly] {
-            guard let forecast = forecast(limit, now: now), forecast.verdict == .runsOut,
+            guard let forecast = forecast(limit, now: now), let runsOutAt = forecast.runsOutAt,
+                  runsOutAt.timeIntervalSince(now) <= limit.alertLead,
                   let runOut = forecast.shownRunOut else { continue }
             if let alerted = paceAlerted[limit.rawValue], abs(alerted.timeIntervalSince(forecast.resetsAt)) < 60 {
                 continue
