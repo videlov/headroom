@@ -1,7 +1,7 @@
 {
-  "version": "3.1.0",
-  "title": "Headroom 3.1.0",
-  "description": "A pace forecast: under each ring, whether the limit lasts until it resets at your current pace, or when it runs out. The menu bar turns yellow early and an alert comes when a limit is on course to run out.",
+  "version": "3.2.0",
+  "title": "Headroom 3.2.0",
+  "description": "A simpler pace forecast: one speed, one arc and one number under each ring. The run-out alert now waits until the run-out is close, instead of going off early in a session.",
   "buttons": [
     {
       "label": "Download",
