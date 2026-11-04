@@ -1,7 +1,7 @@
 {
-  "version": "3.2.0",
-  "title": "Headroom 3.2.0",
-  "description": "A simpler pace forecast: one speed, one arc and one number under each ring. The run-out alert now waits until the run-out is close, instead of going off early in a session.",
+  "version": "3.2.1",
+  "title": "Headroom 3.2.1",
+  "description": "The popup now shows time left: how long until a limit resets and, at your current pace, how long until it runs out.",
   "buttons": [
     {
       "label": "Download",
