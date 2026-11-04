@@ -360,7 +360,6 @@ private struct GaugeTile: View {
     @Environment(\.fixedNow) private var fixedNow
 
     var body: some View {
-        let now = fixedNow ?? Date()
         VStack(spacing: 8) {
             ZStack {
                 RingGauge(fraction: window.fraction, color: stale ? .gray : .usage(level),
@@ -369,14 +368,19 @@ private struct GaugeTile: View {
                     .font(.system(size: 17, weight: .semibold, design: .rounded).monospacedDigit())
             }
             .frame(width: 76, height: 76)
-            VStack(spacing: 2) {
-                Text(title)
-                    .font(.system(size: 12, weight: .semibold))
-                Text(window.resetsAt.map { "Resets \(Format.resetShort($0, now: now))" } ?? " ")
-                    .font(.system(size: 11))
-                    .foregroundColor(Color.secondaryText)
-                if showsForecastLine {
-                    ForecastLine(forecast: forecast, now: now)
+            // On their own clock: the times left go on counting between refreshes, which can be
+            // an hour apart.
+            TimelineView(.everyMinute) { _ in
+                let now = fixedNow ?? Date()
+                VStack(spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 12, weight: .semibold))
+                    Text(window.resetsAt.map { Format.resetLine($0, now: now) } ?? " ")
+                        .font(.system(size: 11))
+                        .foregroundColor(Color.secondaryText)
+                    if showsForecastLine {
+                        ForecastLine(forecast: forecast, now: now)
+                    }
                 }
             }
         }
@@ -396,7 +400,7 @@ private struct GaugeTile: View {
     }
 }
 
-/// Under a ring: "Runs out ~16:00" with a yellow dot or "~83% at reset" with a green dot.
+/// Under a ring: "Runs out in ~1h 50m" with a yellow dot or "~83% at reset" with a green dot.
 /// Without a forecast, a blank line keeps the tiles the same height.
 private struct ForecastLine: View {
     let forecast: Forecast?
@@ -433,9 +437,11 @@ private struct LimitRow: View {
                     Text(title)
                         .font(.system(size: 12, weight: .semibold))
                     if let resetsAt = window.resetsAt {
-                        Text("Resets \(Format.resetShort(resetsAt, now: fixedNow ?? Date()))")
-                            .font(.system(size: 11))
-                            .foregroundColor(Color.secondaryText)
+                        TimelineView(.everyMinute) { _ in
+                            Text(Format.resetLine(resetsAt, now: fixedNow ?? Date()))
+                        }
+                        .font(.system(size: 11))
+                        .foregroundColor(Color.secondaryText)
                     }
                 }
                 Spacer()

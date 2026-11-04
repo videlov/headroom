@@ -54,12 +54,12 @@ extension Forecast {
         runsOutAt.map { Date(timeIntervalSinceReferenceDate: ($0.timeIntervalSinceReferenceDate / 300).rounded() * 300) }
     }
 
-    /// The line under the ring: "Runs out ~16:00", "Runs out Thu" or "~83% at reset".
+    /// The line under the ring: "Runs out in ~1h 50m" or "~83% at reset".
     func caption(now: Date) -> String {
-        guard let runOut = shownRunOut else {
+        guard let runsOutAt else {
             return "~\(min(99, Int(atReset.rounded())))% at reset"
         }
-        return "Runs out " + Format.runOutShort(runOut, now: now)
+        return "Runs out in " + Format.runOutIn(runsOutAt, now: now)
     }
 
     /// For the tooltip: "At this pace the session runs out around 16:00, 1h 20m before it

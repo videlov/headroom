@@ -152,6 +152,10 @@ let now = Date(timeIntervalSince1970: 1_800_000_000)   // 2027-01-15 08:00:00 UT
     // scripts/test.sh runs the tests in en_DE and Berlin time, where now is Friday 09:00.
     checkEqual(Format.reset(now), "at 09:00", "session resets: the time")
     checkEqual(Format.reset(now, includeDate: true), "on 15 Jan 2027 at 09:00", "weekly resets: date and time")
+    checkEqual(Format.resetLine(now + 2 * 3600 + 38 * 60, now: now), "Resets in 2h 38m", "under a limit's name: the time left")
+    checkEqual(Format.resetLine(now + 2 * 86400 + 5 * 3600, now: now), "Resets in 2d 5h", "the week: days and hours")
+    checkEqual(Format.resetLine(now + 30, now: now), "Resets in 1m", "the last minute")
+    checkEqual(Format.resetLine(now - 60, now: now), "Resets 08:59", "past the reset with old numbers: the time, no countdown")
     checkEqual(Format.resetShort(now + 2 * 3600, now: now), "11:00", "popup: a reset today shows the time")
     checkEqual(Format.resetShort(now + 15 * 3600, now: now), "Sat 00:00", "popup: after midnight, the weekday")
     checkEqual(Format.resetShort(now + 6 * 86400 - 60, now: now), "Thu 08:59", "popup: the weekday within six days")
@@ -789,7 +793,7 @@ func claudeAI(_ changes: [String: StubProtocol.Answer] = [:]) -> (URLRequest) ->
     checkEqual(out?.runsOut, true, "it runs out before the reset")
     checkEqual(out?.atReset, 139.5, "at the reset: 30 %/h carried on")
     checkEqual(out?.shownRunOut, now + 115 * 60, "1h 56m, on a 5-minute grid")
-    checkEqual(out?.caption(now: now), "Runs out ~10:55", "caption: runs out")
+    checkEqual(out?.caption(now: now), "Runs out in ~1h 55m", "caption: the time left, on a 5-minute grid")
     checkEqual(out?.sentence("session", now: now),
                "At this pace the session runs out around 10:55, 1h 20m before it resets.", "tooltip line: runs out")
 
@@ -822,15 +826,19 @@ func claudeAI(_ changes: [String: StubProtocol.Answer] = [:]) -> (URLRequest) ->
     checkEqual(week?.runsOut, false, "the week lasts")
     checkEqual(week?.caption(now: now), "~83% at reset", "the week at the reset")
     let fullWeek = Forecast(UsageWindow(percent: 66, resetsAt: weeklyResets), limit: .weekly, speed: 66 / (102 + 5.0 / 60), now: now)
-    checkEqual(fullWeek?.caption(now: now), "Runs out Sun", "a far run-out names the day")
+    checkEqual(fullWeek?.caption(now: now), "Runs out in ~2d 5h", "a far run-out on the hour")
     checkEqual(fullWeek?.sentence("weekly limit", now: now),
                "At this pace the weekly limit runs out on Sunday, 13h 20m before it resets.", "tooltip line: the week")
     checkEqual(Forecast(UsageWindow(percent: 66, resetsAt: now + 7 * 86_400 - 11 * 3600), limit: .weekly,
                         speed: 1, now: now), nil, "nothing in the week's first 12 hours")
 
-    checkEqual(Format.runOutShort(now + 11 * 3600, now: now), "~20:00", "run-out within 12 hours: the time")
-    checkEqual(Format.runOutShort(now + 13 * 3600, now: now), "Fri", "later: the weekday")
-    checkEqual(Format.runOutShort(now + 6.5 * 86_400, now: now), "21. Jan", "six days and more: the date")
+    checkEqual(Format.runOutIn(now + 109 * 60, now: now), "~1h 50m", "run-out: on a 5-minute grid")
+    checkEqual(Format.runOutIn(now + 120, now: now), "~5m", "at least 5 minutes")
+    checkEqual(Format.runOutIn(now - 60, now: now), "~5m", "also just past it, between refreshes")
+    checkEqual(Format.runOutIn(now + 718 * 60, now: now), "~12h", "the grid up to 12 hours")
+    checkEqual(Format.runOutIn(now + 13 * 3600 + 40 * 60, now: now), "~14h", "from 12 hours: on the hour")
+    checkEqual(Format.runOutIn(now + 2 * 86_400 + 4 * 3600 + 20 * 60, now: now), "~2d 4h", "days and hours")
+    checkEqual(Format.runOutIn(now + 3 * 86_400, now: now), "~3d", "whole days")
     checkEqual(Format.runOutLong(now + 11 * 3600, now: now), "around 20:00", "in a sentence: the time")
     checkEqual(Format.runOutLong(now + 13 * 3600, now: now), "on Friday", "in a sentence: the weekday")
     checkEqual(UsageLevel.normal.raised(runsOut: true), .high, "running out raises green to yellow")

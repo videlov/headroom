@@ -21,21 +21,28 @@ enum Format {
         return dayMonthTime.string(from: date)
     }
 
+    /// The line under a limit's name: the time left, "Resets in 2h 38m". Past the reset, with
+    /// numbers that aren't current, the time: a countdown would stay at "1m".
+    static func resetLine(_ date: Date, now: Date = Date()) -> String {
+        date > now ? "Resets in \(countdown(to: date, now: now))" : "Resets \(resetShort(date, now: now))"
+    }
+
     /// "Oct 15".
     static func monthDay(_ date: Date) -> String {
         monthDayFormatter.string(from: date)
     }
 
-    /// When a limit runs out at the current pace, for the popup: "~16:05" within 12 hours,
-    /// the weekday ("Thu") within six days, the date ("21. Oct" in en_DE) after that. Only
-    /// the near one gets a time: a far one shifts with every hour of use or rest.
-    static func runOutShort(_ date: Date, now: Date = Date()) -> String {
-        let ahead = date.timeIntervalSince(now)
-        if ahead < 12 * 3600 { return "~" + shortTime.string(from: date) }
-        return (ahead < 6 * 86_400 ? weekdayShort : dayMonth).string(from: date)
+    /// How long until a limit runs out at the current pace, for the popup: "~1h 50m" on a
+    /// 5-minute grid, from 12 hours on the hour ("~14h", "~2d 5h"). The forecast isn't more
+    /// precise than that, and a far one shifts with every hour of use or rest.
+    static func runOutIn(_ date: Date, now: Date = Date()) -> String {
+        let minutes = date.timeIntervalSince(now) / 60
+        let grid = minutes < 12 * 60 ? 5.0 : 60.0
+        return "~" + duration(minutes: Int(max(1, (minutes / grid).rounded()) * grid))
     }
 
-    /// The same in a sentence: "around 16:05", "on Thursday" or "on 21. Oct".
+    /// When a limit runs out at the current pace, in a sentence: "around 16:05" within 12
+    /// hours, "on Thursday" within six days, "on 21. Oct" after that.
     static func runOutLong(_ date: Date, now: Date = Date()) -> String {
         let ahead = date.timeIntervalSince(now)
         if ahead < 12 * 3600 { return "around " + shortTime.string(from: date) }
@@ -44,7 +51,10 @@ enum Format {
 
     /// "2d 5h", "11h 20m" or "45m" until `date`, rounded up to the minute; at least "1m".
     static func countdown(to date: Date, now: Date = Date()) -> String {
-        let minutes = max(1, Int((date.timeIntervalSince(now) / 60).rounded(.up)))
+        duration(minutes: max(1, Int((date.timeIntervalSince(now) / 60).rounded(.up))))
+    }
+
+    private static func duration(minutes: Int) -> String {
         let (d, h, m) = (minutes / 1440, minutes % 1440 / 60, minutes % 60)
         if d > 0 { return h > 0 ? "\(d)d \(h)h" : "\(d)d" }
         if h > 0 { return m > 0 ? "\(h)h \(m)m" : "\(h)h" }
@@ -110,12 +120,6 @@ enum Format {
     private static let dayMonthTime: DateFormatter = {
         let formatter = DateFormatter()
         formatter.setLocalizedDateFormatFromTemplate("dMMMjmm")
-        return formatter
-    }()
-
-    private static let weekdayShort: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.setLocalizedDateFormatFromTemplate("EEE")
         return formatter
     }()
 
