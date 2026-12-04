@@ -334,23 +334,14 @@ private struct LimitsSummary: View {
         usage.hasCreditUsage || usage.freeCreditsMinor > 0
     }
 
-    // A discreet line: the limit resets left, if any; otherwise which of Fable and extra
-    // usage isn't in use (nothing when both are).
+    // A discreet line for the usage-limit resets left, if any. Nothing otherwise: a limit
+    // that isn't in use simply has no row.
     @ViewBuilder private var infoLine: some View {
         if usage.limitResets.count > 0 {
             let n = usage.limitResets.count
             // The last usable day: an end at local midnight would read as the next day.
             let until = usage.limitResets.endsAt.map { " until \(Format.monthDay($0.addingTimeInterval(-1)))" } ?? ""
             caption("\(n) usage-limit reset\(n == 1 ? "" : "s") available\(until)")
-        } else {
-            let fableActive = (snapshot.weeklyFable?.percent ?? 0) >= 1
-            if !fableActive || !extraActive {
-                caption(
-                    !fableActive && !extraActive ? "No Fable or extra usage"
-                    : !extraActive ? "No extra usage"
-                    : "No Fable usage"
-                )
-            }
         }
     }
 
