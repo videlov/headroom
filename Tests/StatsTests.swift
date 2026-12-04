@@ -180,8 +180,8 @@ import Foundation
                            processStart: nil)
     }
     let three = [inState(.idle), inState(.busy), inState(.waiting)]
-    checkEqual(SessionsCard.title(three), "3 Claude Code sessions", "the count")
-    checkEqual(SessionsCard.title([inState(.idle)]), "1 Claude Code session", "one")
+    checkEqual(SessionsCard.title(three), "3 Sessions", "the count")
+    checkEqual(SessionsCard.title([inState(.idle)]), "1 Session", "one")
     checkEqual(SessionsCard.detail(three), "1 busy · 1 waiting", "what they do")
     checkEqual(SessionsCard.detail([inState(.idle), inState(.idle)]), "all idle", "nothing to do")
     checkEqual(SessionsCard.detail([inState(.idle)]), "idle", "one idle")

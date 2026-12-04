@@ -47,7 +47,7 @@ struct ModelSplit: View {
         let rows = Self.rows(activity)
         VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
-                Text("Claude Code today")
+                Text("Today")
                     .font(.system(size: 12, weight: .semibold))
                 Text(" · " + Self.summary(activity))
                     .font(.system(size: 11))

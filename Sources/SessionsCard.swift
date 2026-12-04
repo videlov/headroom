@@ -50,9 +50,9 @@ struct SessionsCard: View {
         }
     }
 
-    /// "3 Claude Code sessions".
+    /// "3 Sessions".
     static func title(_ sessions: [ClaudeCode.Session]) -> String {
-        "\(sessions.count) Claude Code session\(sessions.count == 1 ? "" : "s")"
+        "\(sessions.count) Session\(sessions.count == 1 ? "" : "s")"
     }
 
     /// "1 busy · 1 waiting", "all idle".
