@@ -1,7 +1,7 @@
 {
-  "version": "3.2.1",
-  "title": "Headroom 3.2.1",
-  "description": "The popup now shows time left: how long until a limit resets and, at your current pace, how long until it runs out.",
+  "version": "3.3.0",
+  "title": "Headroom 3.3.0",
+  "description": "The popup now shows your Claude Code calls by model and the running sessions, and the weekly limit's course with the forecast to its reset.",
   "buttons": [
     {
       "label": "Download",
