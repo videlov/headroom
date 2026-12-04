@@ -37,6 +37,10 @@ private struct FixedNowKey: EnvironmentKey {
     static let defaultValue: Date? = nil
 }
 
+private struct MaxBodyHeightKey: EnvironmentKey {
+    static let defaultValue: CGFloat? = nil
+}
+
 extension EnvironmentValues {
     /// Whether the buttons use Liquid Glass on macOS 26 and later. The README screenshots
     /// turn it off: cacheDisplay leaves the glass out, so they show the look before macOS 26.
@@ -51,15 +55,27 @@ extension EnvironmentValues {
         get { self[FixedNowKey.self] }
         set { self[FixedNowKey.self] = newValue }
     }
+
+    /// The most the page under the popup's header may take; nil is Metrics.maxBodyHeight() for
+    /// the screen. The README screenshots lift it, so they come out the same on every Mac.
+    var maxBodyHeight: CGFloat? {
+        get { self[MaxBodyHeightKey.self] }
+        set { self[MaxBodyHeightKey.self] = newValue }
+    }
 }
 
 /// The popup's size and the cards' corners.
 enum Metrics {
     static let popupWidth: CGFloat = 340
-    // Under the header; taller pages scroll. With a mouse, macOS shows a scroll bar that
-    // narrows the cards, so every page fits as long as nothing expands.
-    static let maxBodyHeight: CGFloat = 640
     static let cardRadius: CGFloat = 14
+
+    /// The most the page under the header takes; taller pages scroll. With a mouse, macOS
+    /// shows a scroll bar that narrows the cards, so the usage page should fit: up to 900 pt,
+    /// less on a screen with less room under the menu bar.
+    static func maxBodyHeight(screen: NSScreen? = NSScreen.main) -> CGFloat {
+        guard let screen else { return 640 }
+        return max(480, min(900, screen.visibleFrame.height - 120))
+    }
 }
 
 /// A rounded card that groups content on the popup's background; `tint` colors it for

@@ -64,6 +64,17 @@ final class UsageStore: ObservableObject {
     @Published private(set) var problem: UsageProblem?
     /// A short note about the cookie panel, such as "Session cookie saved, fetching...".
     @Published var notice: String?
+    /// The claude.ai organization the cookie belongs to, once a refresh has asked; Claude Code
+    /// profiles logged in to it count towards the same limits.
+    @Published private(set) var organizationID: String?
+    /// The weekly limit's readings, for today's use and the week chart.
+    @Published private(set) var readings: UsageReadings {
+        didSet {
+            if readings != oldValue, let data = try? JSONEncoder().encode(readings) {
+                defaults.set(data, forKey: DefaultsKey.usageReadings)
+            }
+        }
+    }
 
     var hasCookie: Bool { !cookie.isEmpty }
     var hasCreditUsage: Bool { extra.spentMinor > 0 }
@@ -126,6 +137,8 @@ final class UsageStore: ObservableObject {
         paceAlerted = defaults.dictionary(forKey: DefaultsKey.paceAlerted) as? [String: Date] ?? [:]
         pace = defaults.data(forKey: DefaultsKey.usagePace)
             .flatMap { try? JSONDecoder().decode(UsagePace.self, from: $0) } ?? UsagePace()
+        readings = defaults.data(forKey: DefaultsKey.usageReadings)
+            .flatMap { try? JSONDecoder().decode(UsageReadings.self, from: $0) } ?? UsageReadings()
         defaults.removeObject(forKey: DefaultsKey.oldUsageHistory)
     }
 
@@ -144,6 +157,9 @@ final class UsageStore: ObservableObject {
         return Forecast(limit == .session ? usage.session : usage.weekly, limit: limit,
                         speed: pace.series(limit).speed, now: now)
     }
+
+    /// The weekly limit's speed in the forecast, in % per hour.
+    var weeklySpeed: Double { pace.weekly.speed }
 
     func menuBarState(now: Date = Date()) -> MenuBarState {
         if problem == .cookieRejected { return .cookieRejected }
@@ -269,6 +285,7 @@ final class UsageStore: ObservableObject {
         if let organization, organization.cookie == api.cookie { return organization.id }
         let id = try await api.organizationID()
         organization = (api.cookie, id)
+        organizationID = id
         return id
     }
 
@@ -306,6 +323,7 @@ final class UsageStore: ObservableObject {
             notice = nil
             backoffMinutes = 0
             pace.record(snapshot, at: now)
+            readings.record(snapshot.weekly, at: now)
             checkAlertThresholds(percent: snapshot.session.percent)
             checkWeeklyAlerts(snapshot.weekly, now: now)
             checkExtraCharges(snapshot, charged: charged)
@@ -353,6 +371,7 @@ final class UsageStore: ObservableObject {
         CookieStore.save(cookie)
         self.cookie = cookie
         organization = nil
+        organizationID = nil
         problem = nil
         backoffMinutes = 0
         restartRefresh()
@@ -366,6 +385,7 @@ final class UsageStore: ObservableObject {
         CookieStore.delete()
         cookie = ""
         organization = nil
+        organizationID = nil
         usage = nil
         extra = ExtraUsage()
         freeCreditsMinor = 0
@@ -379,6 +399,7 @@ final class UsageStore: ObservableObject {
         chargeAlerted = false
         paceAlerted = [:]
         pace = UsagePace()
+        readings = UsageReadings()
     }
 
     // MARK: Alerts

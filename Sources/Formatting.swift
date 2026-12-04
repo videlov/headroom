@@ -32,6 +32,22 @@ enum Format {
         monthDayFormatter.string(from: date)
     }
 
+    /// A day in the locale's order, for the week chart: "27. Nov" (en_DE), "Nov 27" (en_US).
+    static func shortDate(_ date: Date) -> String {
+        dayMonth.string(from: date)
+    }
+
+    /// How long a session has been in its state: "8m", "1h 25m", "1d 15h", "<1m".
+    static func elapsed(since date: Date, now: Date = Date()) -> String {
+        let minutes = Int(now.timeIntervalSince(date) / 60)
+        return minutes < 1 ? "<1m" : duration(minutes: minutes)
+    }
+
+    /// A pace in percent: "6.1%" below 10, "14%" from there.
+    static func percent(_ value: Double) -> String {
+        value < 9.95 ? String(format: "%.1f%%", value) : "\(Int(value.rounded()))%"
+    }
+
     /// How long until a limit runs out at the current pace, for the popup: "~1h 50m" on a
     /// 5-minute grid, from 12 hours on the hour ("~14h", "~2d 5h"). The forecast isn't more
     /// precise than that, and a far one shifts with every hour of use or rest.

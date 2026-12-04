@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var usage: UsageStore!
     private var status: StatusStore!
     private var updates: UpdateStore!
+    private var claudeCode: ClaudeCodeStore!
     private var menuBar: MenuBarController!
     private var hotKey: HotKey!
     private var usageTimer: Timer?
@@ -21,7 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         usage = UsageStore(prefs: prefs)
         status = StatusStore(prefs: prefs)
         updates = UpdateStore()
-        menuBar = MenuBarController(usage: usage, status: status, updates: updates, prefs: prefs)
+        claudeCode = ClaudeCodeStore()
+        menuBar = MenuBarController(usage: usage, status: status, updates: updates, prefs: prefs, claudeCode: claudeCode)
         hotKey = HotKey { [weak self] in self?.menuBar.togglePopover() }
 
         applyPreferences()
@@ -47,6 +49,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &cancellables)
         prefs.$appearanceMode
             .sink { [weak self] mode in self?.applyAppearance(mode) }
+            .store(in: &cancellables)
+        // Count Claude Code's replies after each usage refresh, so the popup opens with them.
+        // The publishers fire before the store changes: take the values they carry.
+        usage.$organizationID
+            .combineLatest(usage.$lastUpdated)
+            .sink { [weak self] organization, _ in self?.claudeCode.refresh(organization: organization) }
             .store(in: &cancellables)
     }
 

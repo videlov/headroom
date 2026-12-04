@@ -26,17 +26,20 @@ struct UsageView: View {
     @ObservedObject var status: StatusStore
     @ObservedObject var updates: UpdateStore
     @ObservedObject var prefs: Preferences
+    let claudeCode: ClaudeCodeStore
     @State private var path: [PopupPage]
     @State private var cookieInput = ""
     @State private var measuredHeight: CGFloat = 250
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.maxBodyHeight) private var maxBodyHeight
 
     init(usage: UsageStore, status: StatusStore, updates: UpdateStore, prefs: Preferences,
-         path: [PopupPage] = []) {
+         claudeCode: ClaudeCodeStore, path: [PopupPage] = []) {
         _usage = ObservedObject(wrappedValue: usage)
         _status = ObservedObject(wrappedValue: status)
         _updates = ObservedObject(wrappedValue: updates)
         _prefs = ObservedObject(wrappedValue: prefs)
+        self.claudeCode = claudeCode
         _path = State(initialValue: path)
     }
 
@@ -47,6 +50,7 @@ struct UsageView: View {
     private static let appIcon = Bundle.main.image(forResource: "Headroom") ?? NSApp.applicationIconImage!
 
     var body: some View {
+        let bodyLimit = maxBodyHeight ?? Metrics.maxBodyHeight()
         VStack(spacing: 0) {
             header
             ZStack {
@@ -61,10 +65,14 @@ struct UsageView: View {
                             }
                         )
                 }
+                // No scroll bar while the page fits. When a card folds away, the frame takes
+                // the page's new height at once while the page shrinks over the animation, and
+                // the scroller would flash for a moment.
+                .scrollIndicators(measuredHeight > bodyLimit ? .automatic : .never)
                 .id(page)
                 .transition(.opacity)
             }
-            .frame(height: min(max(measuredHeight, 40), Metrics.maxBodyHeight))
+            .frame(height: min(max(measuredHeight, 40), bodyLimit))
         }
         .frame(width: Metrics.popupWidth)
         // Dark: a light scrim over the native material, between fully native (too
@@ -131,7 +139,7 @@ struct UsageView: View {
     @ViewBuilder private var pageContent: some View {
         switch page {
         case nil:
-            UsagePage(usage: usage, status: status, updates: updates, open: open)
+            UsagePage(usage: usage, status: status, updates: updates, prefs: prefs, claudeCode: claudeCode, open: open)
         case .settings:
             SettingsPage(prefs: prefs, status: status, usage: usage, open: open)
         case .cookie:
@@ -151,11 +159,14 @@ struct UsageView: View {
     }
 }
 
-/// The usage page: a banner, a problem, the limits and Claude's status.
+/// The usage page: a banner, a problem, the limits, the week so far, the Claude Code sessions
+/// and Claude's status.
 private struct UsagePage: View {
     @ObservedObject var usage: UsageStore
     @ObservedObject var status: StatusStore
     @ObservedObject var updates: UpdateStore
+    let prefs: Preferences
+    let claudeCode: ClaudeCodeStore
     let open: (PopupPage) -> Void
 
     var body: some View {
@@ -176,8 +187,11 @@ private struct UsagePage: View {
                         .padding(.horizontal, 4)
                 }
                 // Gray while the numbers aren't current, as in the menu bar.
-                LimitsSummary(snapshot: snapshot, usage: usage)
-                    .environment(\.usageIsStale, usage.isStale())
+                Group {
+                    LimitsSummary(snapshot: snapshot, usage: usage)
+                    StatsCard(usage: usage, claudeCode: claudeCode, snapshot: snapshot)
+                }
+                .environment(\.usageIsStale, usage.isStale())
             } else if !usage.hasCookie {
                 WelcomeCard(connect: { open(.cookie) })
             } else if usage.problem == nil {
@@ -191,6 +205,8 @@ private struct UsagePage: View {
                     }
                 }
             }
+
+            SessionsCard(claudeCode: claudeCode, prefs: prefs)
 
             if status.hasFetched {
                 StatusSection(status: status)

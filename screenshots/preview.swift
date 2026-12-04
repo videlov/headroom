@@ -90,6 +90,59 @@ let feed = json("""
  "buttons": [{"label": "Download", "url": "https://github.com/videlov/headroom/releases/latest/download/Headroom.dmg", "style": "primary"}]}
 """)
 
+/// A week of the weekly limit for the week chart and today's use: a reading every half hour
+/// from the window's start to `now`, rising in working hours by each day's weight, up to
+/// `weekly` at `now`, which the caller applies. Outside the readings the session has no window.
+@MainActor func applyWeek(_ usage: UsageStore, weekly: Int, resetsAt: Date, now: Date, dayWeights: [Double]) {
+    let calendar = Calendar.current
+    let start = resetsAt.addingTimeInterval(-7 * 86_400)
+    func rate(_ time: Date) -> Double {
+        let day = calendar.dateComponents([.day], from: calendar.startOfDay(for: start),
+                                          to: calendar.startOfDay(for: time)).day ?? 0
+        let weight = dayWeights[min(max(day, 0), dayWeights.count - 1)]
+        switch calendar.component(.hour, from: time) {
+        case 9..<12, 13..<19: return weight
+        case 12, 19..<23: return 0.35 * weight
+        default: return 0
+        }
+    }
+    var times = [Date]()
+    var time = start.addingTimeInterval(1800)
+    while time < now {
+        times.append(time)
+        time.addTimeInterval(1800)
+    }
+    times.append(now)
+    var used = [Double]()
+    var total = 0.0, previous = start
+    for time in times {
+        total += rate(previous.addingTimeInterval(time.timeIntervalSince(previous) / 2)) * time.timeIntervalSince(previous) / 1800
+        used.append(total)
+        previous = time
+    }
+    for (time, units) in zip(times.dropLast(), used) {
+        let snapshot = UsageSnapshot(session: UsageWindow(percent: 0, resetsAt: nil),
+                                     weekly: UsageWindow(percent: Int((units / total * Double(weekly)).rounded()), resetsAt: resetsAt))
+        usage.apply(usage: .success(snapshot), extra: nil, credits: nil, resets: nil, now: time)
+    }
+}
+
+/// Three Claude Code sessions and a day's replies.
+@MainActor func sampleClaudeCode(now: Date) -> ClaudeCodeStore {
+    let store = ClaudeCodeStore(home: URL(fileURLWithPath: "/var/empty"), isRunning: { _ in false })
+    func session(_ name: String, _ state: ClaudeCode.Session.State, minutes: Double, startedHoursAgo hours: Double) -> ClaudeCode.Session {
+        ClaudeCode.Session(id: name, pid: 1, name: name, folder: "~/repos/\(name)", state: state,
+                           since: now.addingTimeInterval(-minutes * 60),
+                           startedAt: now.addingTimeInterval(-hours * 3600), processStart: nil)
+    }
+    store.show(sessions: [session("api-client", .idle, minutes: 39 * 60, startedHoursAgo: 41),
+                          session("headroom", .busy, minutes: 8, startedHoursAgo: 3),
+                          session("notes", .waiting, minutes: 2, startedHoursAgo: 1)],
+               activity: ClaudeCode.Activity(calls: ["claude-opus-5-5": 205, "claude-sonnet-5-5": 127,
+                                                     "claude-haiku-5-5": 18], failed: 2))
+    return store
+}
+
 @MainActor func view(for scenario: Scenario) -> some View {
     let defaults = UserDefaults(suiteName: suiteName)!
     defaults.removePersistentDomain(forName: suiteName)
@@ -98,6 +151,8 @@ let feed = json("""
     let cookie = scenario == .welcome ? "" : "sessionKey=sk-ant-sid01-sample-cookie-WXYZ"
     let usage = UsageStore(prefs: prefs, defaults: defaults, cookie: cookie, notify: { _, _ in })
     if scenario != .welcome, scenario != .pace {   // pace brings its own readings
+        applyWeek(usage, weekly: 76, resetsAt: now.addingTimeInterval(2 * 86_400 + 18 * 3600), now: now,
+                  dayWeights: [1, 0.35, 0.25, 1.4, 2.2])
         var snapshot = UsageSnapshot(
             session: UsageWindow(percent: 42, resetsAt: now.addingTimeInterval(2 * 3600 + 35 * 60)),
             weekly: UsageWindow(percent: 76, resetsAt: now.addingTimeInterval(2 * 86_400 + 18 * 3600)))
@@ -138,7 +193,10 @@ let feed = json("""
     case .services: [.settings, .services]
     default: []
     }
-    return UsageView(usage: usage, status: status, updates: updates, prefs: prefs, path: path)
+    let claudeCode = scenario == .welcome
+        ? ClaudeCodeStore(home: URL(fileURLWithPath: "/var/empty"), isRunning: { _ in false })
+        : sampleClaudeCode(now: now)
+    return UsageView(usage: usage, status: status, updates: updates, prefs: prefs, claudeCode: claudeCode, path: path)
 }
 
 @MainActor func capture(_ scenario: Scenario, _ theme: Theme) -> CGImage {

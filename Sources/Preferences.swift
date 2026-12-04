@@ -13,6 +13,8 @@ enum DefaultsKey {
     static let extraChargeNotified = "extra_charge_notified"
     static let paceAlerted = "pace_alerted_resets_at"
     static let usagePace = "usage_pace"
+    static let usageReadings = "usage_readings"
+    static let sessionsHidden = "claude_code_sessions_hidden"
     static let oldUsageHistory = "usage_history"   // 3.1.0's readings, deleted at launch
     static let trackedComponents = "tracked_component_ids"
     static let lastEffectiveIndicator = "last_effective_indicator"
@@ -51,6 +53,10 @@ final class Preferences: ObservableObject {
     @Published var appearanceMode: AppearanceMode {
         didSet { defaults.set(appearanceMode.rawValue, forKey: DefaultsKey.appearanceMode) }
     }
+    /// Whether the popup lists the Claude Code sessions or only counts them.
+    @Published var sessionsHidden: Bool {
+        didSet { defaults.set(sessionsHidden, forKey: DefaultsKey.sessionsHidden) }
+    }
     /// Registers or removes the login item. At launch it reflects the real state in macOS.
     @Published var openAtLogin: Bool {
         didSet {
@@ -69,6 +75,7 @@ final class Preferences: ObservableObject {
         let interval = defaults.integer(forKey: DefaultsKey.refreshInterval)
         refreshIntervalMinutes = interval > 0 ? interval : 1
         appearanceMode = AppearanceMode(rawValue: defaults.string(forKey: DefaultsKey.appearanceMode) ?? "") ?? .system
+        sessionsHidden = defaults.bool(forKey: DefaultsKey.sessionsHidden)
         openAtLogin = SMAppService.mainApp.status == .enabled
     }
 

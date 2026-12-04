@@ -8,12 +8,17 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popover = NSPopover()
     private let usage: UsageStore
+    private let claudeCode: ClaudeCodeStore
     private var shownState: MenuBarState?
     private var outsideClickMonitor: Any?
+    /// Reads Claude Code's sessions and replies again while the popup is open.
+    private var claudeCodeTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
 
-    init(usage: UsageStore, status: StatusStore, updates: UpdateStore, prefs: Preferences) {
+    init(usage: UsageStore, status: StatusStore, updates: UpdateStore, prefs: Preferences,
+         claudeCode: ClaudeCodeStore) {
         self.usage = usage
+        self.claudeCode = claudeCode
         super.init()
 
         if let button = statusItem.button {
@@ -33,7 +38,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         popover.contentSize = NSSize(width: 360, height: 320)   // a first guess; SwiftUI sets the real size
         popover.behavior = .transient
         popover.delegate = self
-        let host = NSHostingController(rootView: UsageView(usage: usage, status: status, updates: updates, prefs: prefs))
+        let host = NSHostingController(rootView: UsageView(usage: usage, status: status, updates: updates, prefs: prefs,
+                                                           claudeCode: claudeCode))
         // Hand SwiftUI's size to the popover as preferredContentSize. The default sizing
         // (min/intrinsic/max-size constraints, no preferredContentSize) leaves the popover
         // positioned for the 320pt guess while its window grows upward to fit the content,
@@ -94,7 +100,15 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
     private func openPopover() {
         guard let button = statusItem.button else { return }
+        refreshClaudeCode()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        // Sessions change state by the second; a few files, read again every 5 s.
+        let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.refreshClaudeCode() }
+        }
+        timer.tolerance = 1
+        RunLoop.main.add(timer, forMode: .common)
+        claudeCodeTimer = timer
         // A transient popover doesn't always close on clicks in other apps; this does.
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             Task { @MainActor in self?.popover.performClose(nil) }
@@ -102,10 +116,16 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     func popoverDidClose(_ notification: Notification) {
+        claudeCodeTimer?.invalidate()
+        claudeCodeTimer = nil
         if let outsideClickMonitor {
             NSEvent.removeMonitor(outsideClickMonitor)
             self.outsideClickMonitor = nil
         }
+    }
+
+    private func refreshClaudeCode() {
+        claudeCode.refresh(organization: usage.organizationID)
     }
 
     @objc private func handleClick() {
