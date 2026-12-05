@@ -249,6 +249,8 @@ struct WeekChart: View {
 
     private static let plotHeight: CGFloat = 64
     private static let labelGap: CGFloat = 5
+    /// The least room between two days under the axis.
+    private static let labelSpacing: CGFloat = 6
     private static let labelFont = NSFont.systemFont(ofSize: 10)
     private static let boldLabelFont = NSFont.systemFont(ofSize: 10, weight: .semibold)
     /// Room for the dots at the plot's edges.
@@ -340,43 +342,48 @@ struct WeekChart: View {
             .position(point)
     }
 
-    /// The window's first and last day under its ends, and the run-out's day in bold under its
-    /// mark; an end's day gives way when the run-out's would touch it.
+    /// The window's first and last day under its ends, always, and the run-out's day in bold
+    /// under its mark, moved aside as far as it must to stay clear of them. When the limit runs
+    /// out on the first or last day, that day is in bold instead. Without room between them the
+    /// run-out's day is left out; its mark stays.
     private func axisLabels(width: CGFloat, top: CGFloat, runOutX: CGFloat?) -> some View {
         let first = Format.shortDate(course.start)
         let last = Format.shortDate(course.end)
-        let firstWidth = Self.width(first, Self.labelFont)
-        let lastWidth = Self.width(last, Self.labelFont)
-        let runOut = runOutX.flatMap { x in
-            course.projection.map { projection -> (text: String, minX: CGFloat, maxX: CGFloat) in
-                let text = Format.shortDate(projection.time)
-                let textWidth = Self.width(text, Self.boldLabelFont)
-                let minX = min(max(x - textWidth / 2, 0), width - textWidth)
-                return (text, minX, minX + textWidth)
+        let runOutDay = runOutX == nil ? nil : course.projection.map { Format.shortDate($0.time) }
+        let firstBold = runOutDay == first
+        let lastBold = runOutDay == last
+        let firstWidth = Self.width(first, firstBold ? Self.boldLabelFont : Self.labelFont)
+        let lastWidth = Self.width(last, lastBold ? Self.boldLabelFont : Self.labelFont)
+        let runOutMinX = runOutX.flatMap { x in
+            runOutDay.flatMap { day in
+                firstBold || lastBold ? nil
+                    : Self.runOutLabelX(mark: x, textWidth: Self.width(day, Self.boldLabelFont), width: width,
+                                        firstWidth: firstWidth, lastWidth: lastWidth)
             }
         }
-        let showsFirst = runOut.map { $0.minX > firstWidth + 6 } ?? true
-        let showsLast = runOut.map { $0.maxX < width - lastWidth - 6 } ?? true
         return ZStack(alignment: .topLeading) {
-            if showsFirst {
-                label(first).offset(x: 0, y: top)
-            }
-            if showsLast {
-                label(last).offset(x: width - lastWidth, y: top)
-            }
-            if let runOut {
-                Text(runOut.text)
-                    .font(.system(size: 10, weight: .semibold))
-                    .fixedSize()
-                    .offset(x: runOut.minX, y: top)
+            label(first, bold: firstBold).offset(x: 0, y: top)
+            label(last, bold: lastBold).offset(x: width - lastWidth, y: top)
+            if let runOutDay, let runOutMinX {
+                label(runOutDay, bold: true).offset(x: runOutMinX, y: top)
             }
         }
     }
 
-    private func label(_ text: String) -> some View {
+    /// Where the run-out's day starts: centered under its mark at `x`, but at least
+    /// `labelSpacing` clear of the first and last days; nil when there is no room between them.
+    static func runOutLabelX(mark x: CGFloat, textWidth: CGFloat, width: CGFloat,
+                             firstWidth: CGFloat, lastWidth: CGFloat) -> CGFloat? {
+        let lowest = firstWidth + labelSpacing
+        let highest = width - lastWidth - labelSpacing - textWidth
+        guard lowest <= highest else { return nil }
+        return min(max(x - textWidth / 2, lowest), highest)
+    }
+
+    private func label(_ text: String, bold: Bool = false) -> some View {
         Text(text)
-            .font(.system(size: 10))
-            .foregroundColor(Color.secondaryText)
+            .font(.system(size: 10, weight: bold ? .semibold : .regular))
+            .foregroundColor(bold ? Color.primary : Color.secondaryText)
             .fixedSize()
     }
 

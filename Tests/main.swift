@@ -1048,6 +1048,7 @@ Task { @MainActor in
     testReadings()
     testStoreReadings()
     testWeekCourse()
+    testWeekChartLabels()
     testModels()
     testSessions()
     await testClaudeCodeStore()

@@ -283,3 +283,14 @@ import Foundation
     store.refresh(organization: nil)
     checkEqual(store.sessions, [], "no organization yet: nothing")
 }
+
+@MainActor func testWeekChartLabels() {
+    // A chart 280 wide whose first and last days take 30 and 34, with a run-out day 30 wide.
+    func x(_ mark: CGFloat, width: CGFloat = 280) -> CGFloat? {
+        WeekChart.runOutLabelX(mark: mark, textWidth: 30, width: width, firstWidth: 30, lastWidth: 34)
+    }
+    checkEqual(x(140), 125, "the run-out's day centered under its mark")
+    checkEqual(x(231), 210, "moved left, clear of the last day")
+    checkEqual(x(10), 36, "moved right, clear of the first day")
+    checkEqual(x(50, width: 70), nil, "no room between the first and last days")
+}
