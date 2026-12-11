@@ -1,7 +1,7 @@
 {
-  "version": "3.3.3",
-  "title": "Headroom 3.3.3",
-  "description": "The popup now shows your Claude Code calls by model and the running sessions, and the weekly limit's course with the forecast to its reset.",
+  "version": "3.4.0",
+  "title": "Headroom 3.4.0",
+  "description": "No more keychain prompt after each update: after one last one, Headroom reads your session cookie without asking.",
   "buttons": [
     {
       "label": "Download",
