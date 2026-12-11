@@ -208,7 +208,7 @@ private struct UsagePage: View {
 
             SessionsCard(claudeCode: claudeCode, prefs: prefs)
 
-            if status.hasFetched {
+            if status.hasFetched || status.checkFailed {
                 StatusSection(status: status)
             }
         }

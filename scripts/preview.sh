@@ -2,8 +2,9 @@
 
 # Render every page of the popup with sample data, dark and light, into build/preview/, with
 # Liquid Glass (see screenshots/preview.swift). Pass scenario names (usage, pace, banner,
-# rejected, welcome, settings, cookie, services) to render only those. It keeps its state in
-# a preferences domain of its own, deleted afterwards along with the empty plist macOS leaves.
+# rejected, offline, welcome, settings, cookie, services) to render only those. It keeps its
+# state in a preferences domain of its own, deleted afterwards along with the empty plist
+# macOS leaves.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

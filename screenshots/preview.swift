@@ -70,7 +70,7 @@ final class Backdrop: NSView {
 }
 
 enum Scenario: String, CaseIterable {
-    case usage, pace, banner, settings, cookie, services, rejected, welcome
+    case usage, pace, banner, settings, cookie, services, rejected, offline, welcome
 }
 
 let statusSummary = json("""
@@ -148,6 +148,8 @@ let feed = json("""
     defaults.removePersistentDomain(forName: suiteName)
     let prefs = Preferences(defaults: defaults)
     let now = Date()
+    // Signed out or offline, the numbers on screen are old.
+    let lastFetch = scenario == .rejected || scenario == .offline ? now.addingTimeInterval(-40 * 60) : now
     let cookie = scenario == .welcome ? "" : "sessionKey=sk-ant-sid01-sample-cookie-WXYZ"
     let usage = UsageStore(prefs: prefs, defaults: defaults, cookie: cookie, notify: { _, _ in })
     if scenario != .welcome, scenario != .pace {   // pace brings its own readings
@@ -159,7 +161,7 @@ let feed = json("""
         snapshot.weeklyFable = UsageWindow(percent: 18, resetsAt: now.addingTimeInterval(2 * 86_400 + 18 * 3600))
         usage.apply(usage: .success(snapshot),
                     extra: ExtraUsage(isEnabled: true, spentMinor: 464, limitMinor: 2000, currency: "EUR"),
-                    credits: nil, resets: nil, now: scenario == .rejected ? now.addingTimeInterval(-40 * 60) : now)
+                    credits: nil, resets: nil, now: lastFetch)
     }
     if scenario == .pace {
         // A session that began 1h 45m ago runs out before its reset, at a fading average of about
@@ -184,7 +186,11 @@ let feed = json("""
         usage.apply(usage: .failure(ClaudeAPI.Failure.sessionEnded), extra: nil, credits: nil, resets: nil)
     }
     let status = StatusStore(prefs: prefs, defaults: defaults, notify: { _, _ in })
-    status.apply(summary: statusSummary)
+    status.apply(summary: statusSummary, now: lastFetch)
+    if scenario == .offline {
+        usage.apply(usage: .failure(ClaudeAPI.Failure.network), extra: nil, credits: nil, resets: nil)
+        status.checkDidFail()
+    }
     let updates = UpdateStore(defaults: defaults, notify: { _, _ in })
     if scenario == .banner { updates.apply(feed: feed) }
     let path: [PopupPage] = switch scenario {
@@ -276,7 +282,7 @@ enum Preview {
         }
         if only.isEmpty {
             let pages: [(String, String)] = [("Usage", "usage"), ("Pace", "pace"), ("Update banner", "banner"), ("Session ended", "rejected"),
-                                             ("First start", "welcome"), ("Settings", "settings"),
+                                             ("Offline", "offline"), ("First start", "welcome"), ("Settings", "settings"),
                                              ("Session Cookie", "cookie"), ("Tracked Services", "services")]
             write(grid(themes.map { theme in pages.map { ($0.0, shots["\($0.1)-\(theme.name)"]!) } }), "pages.png")
             print("pages.png")

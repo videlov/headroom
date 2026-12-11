@@ -732,7 +732,59 @@ func claudeAI(_ changes: [String: StubProtocol.Answer] = [:]) -> (URLRequest) ->
 
     StubProtocol.stub { _ in nil }
     await status.fetch()
-    checkEqual(status.statusDescription, "Minor Service Outage", "no connection: the last status stays")
+    checkEqual(status.statusDescription, "Minor Service Outage", "no connection: the last status is kept")
+}
+
+/// A check that doesn't get through leaves the status unknown, whatever the last one said.
+@MainActor func testStatusUnknown() async {
+    let inbox = Inbox()
+    func makeStatus() -> StatusStore {
+        let defaults = freshDefaults()
+        return StatusStore(prefs: Preferences(defaults: defaults), defaults: defaults, notify: inbox.post,
+                           session: stubSession)
+    }
+    func summary(_ description: String, claudeAI: String) -> String {
+        """
+        {"status": {"indicator": "x", "description": "\(description)"},
+         "components": [{"id": "ai", "name": "claude.ai", "status": "\(claudeAI)"}]}
+        """
+    }
+    let fine = summary("All Systems Operational", claudeAI: "operational")
+    let outage = summary("Partial System Outage", claudeAI: "partial_outage")
+
+    let status = makeStatus()
+    StubProtocol.stub { _ in nil }
+    await status.fetch()
+    check(status.checkFailed && !status.hasFetched, "offline from the start: unknown")
+    checkEqual(status.lastKnown(), "Couldn't check status.claude.com", "with nothing known yet")
+
+    let failed: [(answer: StubProtocol.Answer?, what: String)] = [
+        (nil, "no connection"),
+        (StubProtocol.Answer(status: 503, body: "<html>Service Unavailable</html>"), "an error page"),
+        (StubProtocol.Answer(body: #"{"status": 500}"#), "an unexpected answer"),
+    ]
+    for (answer, what) in failed {
+        StubProtocol.stub { _ in StubProtocol.Answer(body: fine) }
+        await status.fetch()
+        checkEqual(status.headline, "All Claude services operational", "known again, before \(what)")
+        StubProtocol.stub { _ in answer }
+        await status.fetch()
+        checkEqual(status.headline, "Claude status unknown", "unknown after \(what)")
+    }
+    checkEqual(inbox.take(), [], "an unknown status raises no alert")
+
+    let aged = makeStatus()
+    aged.apply(summary: json(fine), now: now - 720)
+    aged.checkDidFail(began: now - 5)
+    checkEqual(aged.lastKnown(now: now), "Last known: operational, 12 mins ago", "the last status and its age")
+    aged.apply(summary: json(outage), now: now - 720)
+    checkEqual(aged.headline, "Partial System Outage", "an outage")
+    aged.checkDidFail(began: now - 5)
+    checkEqual(aged.headline, "Claude status unknown", "unknown after an outage, too")
+    checkEqual(aged.lastKnown(now: now), "Last known: Partial System Outage, 12 mins ago", "the outage and its age")
+    aged.apply(summary: json(fine), now: now)
+    aged.checkDidFail(began: now - 15)
+    check(!aged.checkFailed, "a check that fails after a later one got through doesn't count")
 }
 
 @MainActor func testUpdateFeed() async {
@@ -1058,6 +1110,7 @@ Task { @MainActor in
     testUpdates()
     await testRefresh()
     await testStatusFetch()
+    await testStatusUnknown()
     await testUpdateFeed()
     UserDefaults(suiteName: suiteName)!.removePersistentDomain(forName: suiteName)
     print(failures == 0 ? "✅ \(checks) checks passed" : "❌ \(failures) of \(checks) checks failed")

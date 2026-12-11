@@ -1,32 +1,35 @@
 import SwiftUI
 
 /// Claude's service status: one line, with details to expand when a tracked service
-/// has an issue.
+/// has an issue. Gray while it's unknown: the latest check didn't get through.
 struct StatusSection: View {
     @ObservedObject var status: StatusStore
     @State private var showingDetails = false
 
     var body: some View {
+        let unknown = status.checkFailed
         let effective = status.effectiveIndicator
         let incidents = status.filteredIncidents
         let affected = status.affectedComponents
-        let hasIssue = effective != .operational && (!incidents.isEmpty || !affected.isEmpty)
+        let hasIssue = !unknown && effective != .operational && (!incidents.isEmpty || !affected.isEmpty)
 
         Card(padding: 10, tint: hasIssue ? .orange : nil) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .center, spacing: 8) {
                     Circle()
-                        .fill(Self.indicatorColor(effective))
+                        .fill(unknown ? Color.gray : Self.indicatorColor(effective))
                         .frame(width: 8, height: 8)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(effective == .operational ? "All Claude services operational" : status.statusDescription)
+                        Text(status.headline)
                             .font(.system(size: 12))
                             .fixedSize(horizontal: false, vertical: true)
-                        if effective != .operational, !issueLine.isEmpty {
-                            Text(issueLine)
-                                .font(.system(size: 11))
-                                .foregroundColor(Color.secondaryText)
-                                .fixedSize(horizontal: false, vertical: true)
+                        if unknown {
+                            // On its own clock: the age goes on counting between checks.
+                            TimelineView(.everyMinute) { _ in
+                                secondLine(status.lastKnown())
+                            }
+                        } else if effective != .operational, !issueLine.isEmpty {
+                            secondLine(issueLine)
                         }
                     }
                     Spacer(minLength: 6)
@@ -51,6 +54,13 @@ struct StatusSection: View {
                 }
             }
         }
+    }
+
+    private func secondLine(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11))
+            .foregroundColor(Color.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func details(incidents: [StatusIncident], affected: [StatusComponent]) -> some View {

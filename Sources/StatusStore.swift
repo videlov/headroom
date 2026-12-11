@@ -43,6 +43,8 @@ final class StatusStore: ObservableObject {
     @Published private(set) var trackedIDs: Set<String>
     @Published private(set) var lastUpdated: Date?
     @Published private(set) var hasFetched = false
+    /// The latest check didn't get through, so what the last good one said may no longer hold.
+    @Published private(set) var checkFailed = false
 
     private let prefs: Preferences
     private let defaults: UserDefaults
@@ -106,6 +108,19 @@ final class StatusStore: ObservableObject {
         trackedComponents.map(\.indicator).max() ?? .operational
     }
 
+    /// The status in one line.
+    var headline: String {
+        if checkFailed { return "Claude status unknown" }
+        return effectiveIndicator == .operational ? "All Claude services operational" : statusDescription
+    }
+
+    /// Under "Claude status unknown": what the last good check said, and how long ago.
+    func lastKnown(now: Date = Date()) -> String {
+        guard let lastUpdated else { return "Couldn't check status.claude.com" }
+        let last = effectiveIndicator == .operational ? "operational" : statusDescription
+        return "Last known: \(last), \(Format.relative(lastUpdated, now: now))"
+    }
+
     // MARK: Fetch
 
     func refresh() {
@@ -113,16 +128,29 @@ final class StatusStore: ObservableObject {
     }
 
     func fetch() async {
+        let began = Date()
         let request = URLRequest(url: AppInfo.statusSummaryURL, cachePolicy: .reloadIgnoringLocalCacheData,
                                  timeoutInterval: 15)
         guard let (data, _) = try? await session.data(for: request),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
-        apply(summary: json)
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              apply(summary: json) else {
+            checkDidFail(began: began)
+            return
+        }
     }
 
-    func apply(summary json: [String: Any]) {
+    /// A check that began at `began` didn't get through. It doesn't count if another one did
+    /// meanwhile: after sleep, one can hang until it times out while the next succeeds.
+    func checkDidFail(began: Date = Date()) {
+        if let lastUpdated, lastUpdated > began { return }
+        checkFailed = true
+    }
+
+    /// Takes in status.claude.com's summary; false if `json` isn't one.
+    @discardableResult
+    func apply(summary json: [String: Any], now: Date = Date()) -> Bool {
         guard let status = json["status"] as? [String: Any],
-              let description = status["description"] as? String else { return }
+              let description = status["description"] as? String else { return false }
         let isFirstFetch = !hasFetched
 
         statusDescription = description
@@ -136,8 +164,9 @@ final class StatusStore: ObservableObject {
                 defaults.set(Array(trackedIDs), forKey: DefaultsKey.trackedComponents)
             }
         }
-        lastUpdated = Date()
+        lastUpdated = now
         hasFetched = true
+        checkFailed = false
 
         // Notify when the tracked services' overall status changes, not on the first fetch.
         let effective = effectiveIndicator
@@ -150,6 +179,7 @@ final class StatusStore: ObservableObject {
             }
         }
         defaults.set(effective.rawValue, forKey: DefaultsKey.lastEffectiveIndicator)
+        return true
     }
 
     private static func incident(_ raw: [String: Any]) -> StatusIncident? {
