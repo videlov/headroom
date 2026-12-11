@@ -1,6 +1,6 @@
 {
-  "version": "3.3.2",
-  "title": "Headroom 3.3.2",
+  "version": "3.3.3",
+  "title": "Headroom 3.3.3",
   "description": "The popup now shows your Claude Code calls by model and the running sessions, and the weekly limit's course with the forecast to its reset.",
   "buttons": [
     {
