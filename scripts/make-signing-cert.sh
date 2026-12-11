@@ -2,8 +2,9 @@
 
 # Create the self-signed code-signing certificate that build.sh uses, in the login
 # keychain. Run once per Mac. With a stable certificate, macOS treats each new build as
-# the same app, so it keeps reading the cookie from the Keychain without asking. It is
-# not an Apple certificate: releases are still not notarized.
+# the same app for permissions; the keychain item trusts the keychain service instead
+# (build-keychain-service.sh). It is not an Apple certificate: releases are still not
+# notarized.
 set -euo pipefail
 
 NAME="${1:-videlov Code Signing}"
