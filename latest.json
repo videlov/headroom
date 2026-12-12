@@ -1,6 +1,6 @@
 {
-  "version": "3.4.0",
-  "title": "Headroom 3.4.0",
+  "version": "3.4.1",
+  "title": "Headroom 3.4.1",
   "description": "No more keychain prompt after each update: after one last one, Headroom reads your session cookie without asking.",
   "buttons": [
     {
