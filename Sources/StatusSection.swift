@@ -34,17 +34,7 @@ struct StatusSection: View {
                     }
                     Spacer(minLength: 6)
                     if hasIssue {
-                        Button(action: { showingDetails.toggle() }) {
-                            HStack(spacing: 3) {
-                                Text(showingDetails ? "Hide" : "Details")
-                                Image(systemName: showingDetails ? "chevron.up" : "chevron.down")
-                                    .font(.system(size: 8, weight: .bold))
-                            }
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(.accentColor)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
+                        DetailsButton(expanded: showingDetails) { showingDetails.toggle() }
                     }
                 }
                 .help(trackedLine)

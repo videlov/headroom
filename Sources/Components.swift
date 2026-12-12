@@ -238,6 +238,28 @@ struct LinkButton: View {
     }
 }
 
+/// "Details ⌄", or "Hide ⌃" while open: unfolds a one-line card, the status row or the
+/// sessions. Plain like `LinkButton`, and never squeezed by a long line beside it.
+struct DetailsButton: View {
+    let expanded: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 3) {
+                Text(expanded ? "Hide" : "Details")
+                Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 8, weight: .bold))
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundColor(.accentColor)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+    }
+}
+
 /// A titled group of rows in one card, like a section in System Settings.
 struct SettingsSection<Content: View>: View {
     let title: String

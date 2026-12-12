@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Claude Code's running sessions on this account: how many, how many work or wait for an
-/// answer, and a row per session with its state and for how long. Hide folds the rows away.
+/// Claude Code's running sessions on this account, in one line like the status row under it:
+/// how many, and how many work or wait for an answer. Details unfolds a row per session with
+/// its state and for how long.
 struct SessionsCard: View {
     @ObservedObject var claudeCode: ClaudeCodeStore
     @ObservedObject var prefs: Preferences
@@ -13,19 +14,15 @@ struct SessionsCard: View {
     var body: some View {
         let sessions = claudeCode.sessions
         if !sessions.isEmpty {
-            Card {
-                VStack(alignment: .leading, spacing: 9) {
-                    HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Card(padding: 10) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .center, spacing: 8) {
                         StateDot(state: Self.headline(sessions))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(Self.title(sessions))
-                                .font(.system(size: 12, weight: .semibold))
-                            Text(Self.detail(sessions))
-                                .font(.system(size: 11))
-                                .foregroundColor(Color.secondaryText)
-                        }
-                        Spacer(minLength: 8)
-                        LinkButton(title: prefs.sessionsHidden ? "Show" : "Hide", systemImage: nil) {
+                        Text(Self.summary(sessions))
+                            .font(.system(size: 12))
+                            .lineLimit(1)
+                        Spacer(minLength: 6)
+                        DetailsButton(expanded: !prefs.sessionsHidden) {
                             withAnimation(.easeInOut(duration: 0.15)) { prefs.sessionsHidden.toggle() }
                         }
                     }
@@ -40,7 +37,7 @@ struct SessionsCard: View {
                                     Text("+\(sessions.count - Self.maxRows) more")
                                         .font(.system(size: 11))
                                         .foregroundColor(Color.secondaryText)
-                                        .padding(.leading, 14)
+                                        .padding(.leading, 16)
                                 }
                             }
                         }
@@ -50,9 +47,14 @@ struct SessionsCard: View {
         }
     }
 
-    /// "3 Sessions".
+    /// "3 sessions open · 1 busy · 1 waiting", "1 session open · idle".
+    static func summary(_ sessions: [ClaudeCode.Session]) -> String {
+        "\(title(sessions)) · \(detail(sessions))"
+    }
+
+    /// "3 sessions open".
     static func title(_ sessions: [ClaudeCode.Session]) -> String {
-        "\(sessions.count) Session\(sessions.count == 1 ? "" : "s")"
+        "\(sessions.count) session\(sessions.count == 1 ? "" : "s") open"
     }
 
     /// "1 busy · 1 waiting", "all idle".
@@ -78,7 +80,7 @@ private struct SessionRow: View {
     let now: Date
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 7) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             StateDot(state: session.state)
             Text(session.name)
                 .font(.system(size: 12))
@@ -110,7 +112,7 @@ private struct StateDot: View {
     var body: some View {
         Circle()
             .fill(color)
-            .frame(width: 7, height: 7)
+            .frame(width: 8, height: 8)
             .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 0.5 }
     }
 
